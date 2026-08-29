@@ -10,6 +10,7 @@ using GearNear.Shared.Events;
 using GearNear.Shared.Storage;
 using Hangfire;
 using Hangfire.PostgreSql;
+using Microsoft.Extensions.FileProviders;
 using Microsoft.OpenApi.Models;
 using Serilog;
 
@@ -103,6 +104,17 @@ if (app.Environment.IsDevelopment())
     app.UseSwagger();
     app.UseSwaggerUI();
 }
+
+// Serve what LocalFileStorage writes. Without this, uploaded photos are stored but
+// every URL GetPublicUrl hands out 404s. The request path is derived from
+// FileStorage:BaseUrl so the advertised URL and the route cannot drift apart.
+var uploadsBasePath = app.Configuration["FileStorage:BasePath"]!;
+Directory.CreateDirectory(uploadsBasePath);
+app.UseStaticFiles(new StaticFileOptions
+{
+    FileProvider = new PhysicalFileProvider(uploadsBasePath),
+    RequestPath = new Uri(app.Configuration["FileStorage:BaseUrl"]!).AbsolutePath.TrimEnd('/')
+});
 
 app.UseAuthentication();
 app.UseAuthorization();
