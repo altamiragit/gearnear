@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UserSecretsId>gearnear-api-dev</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Hangfire.AspNetCore" Version="1.*" />
+    <PackageReference Include="Hangfire.PostgreSql" Version="1.*" />
+    <PackageReference Include="MediatR" Version="12.*" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="8.*" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="8.0.14" />
+    <PackageReference Include="Serilog.AspNetCore" Version="8.*" />
+    <PackageReference Include="Serilog.Sinks.Console" Version="6.1.1" />
+    <PackageReference Include="Swashbuckle.AspNetCore" Version="6.*" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\GearNear.Shared\GearNear.Shared.csproj" />
+    <ProjectReference Include="..\GearNear.Identity\GearNear.Identity.csproj" />
+    <ProjectReference Include="..\GearNear.Catalog\GearNear.Catalog.csproj" />
+    <ProjectReference Include="..\GearNear.Booking\GearNear.Booking.csproj" />
+    <ProjectReference Include="..\GearNear.Payments\GearNear.Payments.csproj" />
+    <ProjectReference Include="..\GearNear.Logistics\GearNear.Logistics.csproj" />
+    <ProjectReference Include="..\GearNear.Notifications\GearNear.Notifications.csproj" />
+    <ProjectReference Include="..\GearNear.Reviews\GearNear.Reviews.csproj" />
+    <ProjectReference Include="..\GearNear.Admin\GearNear.Admin.csproj" />
+  </ItemGroup>
+
+</Project>
