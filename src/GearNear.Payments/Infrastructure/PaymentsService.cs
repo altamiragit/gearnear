@@ -50,17 +50,12 @@ public class PaymentsService(
         {
             Id = Guid.NewGuid(),
             BookingId = booking.Id,
-            StripePaymentIntentId = intent.Id,
+            Type = PaymentType.RentalCharge,
+            StripeIntentId = intent.Id,
             Amount = booking.TotalAmount,
             Currency = request.Currency,
             Status = "pending",
-            PlatformFee = booking.PlatformFee,
-            Metadata = new Dictionary<string, object>
-            {
-                ["booking_ref"] = booking.BookingRef
-            },
-            CreatedAt = DateTime.UtcNow,
-            UpdatedAt = DateTime.UtcNow
+            CreatedAt = DateTime.UtcNow
         };
 
         db.Payments.Add(payment);
@@ -96,14 +91,12 @@ public class PaymentsService(
                 return new StripeWebhookResult(false, stripeEvent.Type);
 
             var payment = await db.Payments
-                .FirstOrDefaultAsync(p => p.StripePaymentIntentId == intent.Id, ct);
+                .FirstOrDefaultAsync(p => p.StripeIntentId == intent.Id, ct);
 
             if (payment is not null)
             {
                 payment.Status = "succeeded";
-                payment.StripeFee = payment.StripeFee; // preserved if already set by prior event
-                payment.NetAmount = payment.Amount - payment.PlatformFee - (payment.StripeFee ?? 0m);
-                payment.UpdatedAt = DateTime.UtcNow;
+                payment.CapturedAt = DateTime.UtcNow;
             }
 
             var booking = await bookingDb.Bookings
@@ -122,15 +115,17 @@ public class PaymentsService(
                 var depositReleaseDays = int.TryParse(depositReleaseDaysStr, out var d) ? d : 7;
                 var rentalEnd = booking.RentalEnd.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
 
+                // chk_payouts_net_equals_gross_minus_fee requires these three to agree exactly.
+                var platformFee = booking.PlatformFee;
+
                 var payout = new DomainPayout
                 {
                     Id = Guid.NewGuid(),
                     BookingId = bookingId,
                     SupplierId = booking.SupplierId,
                     GrossAmount = payment.Amount,
-                    PlatformFee = payment.PlatformFee,
-                    StripeFee = 0m,
-                    NetAmount = payment.Amount - payment.PlatformFee,
+                    PlatformFee = platformFee,
+                    NetAmount = payment.Amount - platformFee,
                     Status = "pending",
                     ScheduledFor = rentalEnd.AddDays(depositReleaseDays),
                     CreatedAt = DateTime.UtcNow
@@ -146,12 +141,12 @@ public class PaymentsService(
             var intent = (PaymentIntent)stripeEvent.Data.Object;
 
             var payment = await db.Payments
-                .FirstOrDefaultAsync(p => p.StripePaymentIntentId == intent.Id, ct);
+                .FirstOrDefaultAsync(p => p.StripeIntentId == intent.Id, ct);
 
             if (payment is not null)
             {
                 payment.Status = "failed";
-                payment.UpdatedAt = DateTime.UtcNow;
+                payment.FailureReason = intent.LastPaymentError?.Message;
                 await db.SaveChangesAsync(ct);
             }
         }
@@ -195,10 +190,11 @@ public class PaymentsService(
         {
             Id = Guid.NewGuid(),
             BookingId = request.BookingId,
-            SupplierId = request.SupplierId,
+            OpenedBy = request.SupplierId,
             Description = request.Description,
             ClaimedAmount = request.ClaimedAmount,
-            Status = "pending",
+            // 'open', not 'pending' — chk_damage_claims_status rejects the latter.
+            Status = "open",
             CreatedAt = DateTime.UtcNow,
             UpdatedAt = DateTime.UtcNow
         };
@@ -209,8 +205,9 @@ public class PaymentsService(
             {
                 Id = Guid.NewGuid(),
                 DamageClaimId = claim.Id,
-                Url = url,
-                UploadedAt = DateTime.UtcNow
+                SubmittedBy = request.SupplierId,
+                PhotoUrl = url,
+                SubmittedAt = DateTime.UtcNow
             });
         }
 
@@ -222,9 +219,9 @@ public class PaymentsService(
             claim.BookingId,
             claim.Description,
             claim.ClaimedAmount,
-            claim.ApprovedAmount,
+            claim.AdminRulingAmount,
             claim.Status,
-            claim.Evidence.Select(e => e.Url).ToList(),
+            claim.Evidence.Select(e => e.PhotoUrl).ToList(),
             claim.CreatedAt);
     }
 

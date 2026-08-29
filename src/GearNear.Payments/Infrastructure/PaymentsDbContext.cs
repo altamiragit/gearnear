@@ -3,6 +3,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace GearNear.Payments.Infrastructure;
 
+// Column names come from UseSnakeCaseNamingConvention(); HasColumnName appears only
+// where the real column diverges from the convention. Do not add overrides that
+// restate the convention — they hide drift rather than prevent it.
 public class PaymentsDbContext(DbContextOptions<PaymentsDbContext> options) : DbContext(options)
 {
     public DbSet<Payment> Payments => Set<Payment>();
@@ -20,53 +23,31 @@ public class PaymentsDbContext(DbContextOptions<PaymentsDbContext> options) : Db
         {
             e.ToTable("payments", "payments");
             e.HasKey(p => p.Id);
-            e.Property(p => p.Id).HasColumnName("id");
-            e.Property(p => p.BookingId).HasColumnName("booking_id");
-            e.Property(p => p.StripePaymentIntentId).HasColumnName("stripe_payment_intent_id");
-            e.HasIndex(p => p.StripePaymentIntentId).IsUnique();
-            e.Property(p => p.Amount).HasColumnName("amount").HasPrecision(10, 2);
-            e.Property(p => p.Currency).HasColumnName("currency").HasMaxLength(3);
-            e.Property(p => p.Status).HasColumnName("status").HasMaxLength(30);
-            e.Property(p => p.PlatformFee).HasColumnName("platform_fee").HasPrecision(10, 2);
-            e.Property(p => p.StripeFee).HasColumnName("stripe_fee").HasPrecision(10, 2);
-            e.Property(p => p.NetAmount).HasColumnName("net_amount").HasPrecision(10, 2);
-            e.Property(p => p.Metadata).HasColumnName("metadata").HasColumnType("jsonb");
-            e.Property(p => p.CreatedAt).HasColumnName("created_at");
-            e.Property(p => p.UpdatedAt).HasColumnName("updated_at");
+            e.Property(p => p.Type).HasMaxLength(30).IsRequired();
+            e.Property(p => p.Amount).HasPrecision(10, 2);
+            e.Property(p => p.Currency).HasMaxLength(3);
+            e.Property(p => p.Status).HasMaxLength(30);
+            e.HasIndex(p => p.StripeIntentId).IsUnique();
         });
 
         mb.Entity<Payout>(e =>
         {
             e.ToTable("payouts", "payments");
             e.HasKey(p => p.Id);
-            e.Property(p => p.Id).HasColumnName("id");
-            e.Property(p => p.BookingId).HasColumnName("booking_id");
-            e.Property(p => p.SupplierId).HasColumnName("supplier_id");
-            e.Property(p => p.GrossAmount).HasColumnName("gross_amount").HasPrecision(10, 2);
-            e.Property(p => p.PlatformFee).HasColumnName("platform_fee").HasPrecision(10, 2);
-            e.Property(p => p.StripeFee).HasColumnName("stripe_fee").HasPrecision(10, 2);
-            e.Property(p => p.NetAmount).HasColumnName("net_amount").HasPrecision(10, 2);
-            e.Property(p => p.StripeTransferId).HasColumnName("stripe_transfer_id");
-            e.Property(p => p.Status).HasColumnName("status").HasMaxLength(20);
-            e.Property(p => p.ScheduledFor).HasColumnName("scheduled_for");
-            e.Property(p => p.PaidAt).HasColumnName("paid_at");
-            e.Property(p => p.CreatedAt).HasColumnName("created_at");
+            e.Property(p => p.GrossAmount).HasPrecision(10, 2);
+            e.Property(p => p.PlatformFee).HasPrecision(10, 2);
+            e.Property(p => p.NetAmount).HasPrecision(10, 2);
+            e.Property(p => p.Status).HasMaxLength(20);
         });
 
         mb.Entity<DamageClaim>(e =>
         {
             e.ToTable("damage_claims", "payments");
             e.HasKey(d => d.Id);
-            e.Property(d => d.Id).HasColumnName("id");
-            e.Property(d => d.BookingId).HasColumnName("booking_id");
-            e.Property(d => d.SupplierId).HasColumnName("supplier_id");
-            e.Property(d => d.Description).HasColumnName("description").IsRequired();
-            e.Property(d => d.ClaimedAmount).HasColumnName("claimed_amount").HasPrecision(10, 2);
-            e.Property(d => d.ApprovedAmount).HasColumnName("approved_amount").HasPrecision(10, 2);
-            e.Property(d => d.Status).HasColumnName("status").HasMaxLength(20);
-            e.Property(d => d.DisputeId).HasColumnName("dispute_id");
-            e.Property(d => d.CreatedAt).HasColumnName("created_at");
-            e.Property(d => d.UpdatedAt).HasColumnName("updated_at");
+            e.Property(d => d.Description).IsRequired();
+            e.Property(d => d.ClaimedAmount).HasPrecision(10, 2);
+            e.Property(d => d.AdminRulingAmount).HasPrecision(10, 2);
+            e.Property(d => d.Status).HasMaxLength(20);
 
             e.HasMany(d => d.Evidence)
              .WithOne(ev => ev.Claim)
@@ -78,39 +59,27 @@ public class PaymentsDbContext(DbContextOptions<PaymentsDbContext> options) : Db
         {
             e.ToTable("damage_claim_evidence", "payments");
             e.HasKey(ev => ev.Id);
-            e.Property(ev => ev.Id).HasColumnName("id");
-            e.Property(ev => ev.DamageClaimId).HasColumnName("damage_claim_id");
-            e.Property(ev => ev.Url).HasColumnName("url").IsRequired();
-            e.Property(ev => ev.UploadedAt).HasColumnName("uploaded_at");
+            e.Property(ev => ev.PhotoUrl).IsRequired();
         });
 
         mb.Entity<Promotion>(e =>
         {
             e.ToTable("promotions", "payments");
             e.HasKey(p => p.Id);
-            e.Property(p => p.Id).HasColumnName("id");
-            e.Property(p => p.Code).HasColumnName("code").IsRequired();
+            e.Property(p => p.Code).IsRequired();
             e.HasIndex(p => p.Code).IsUnique();
-            e.Property(p => p.DiscountType).HasColumnName("discount_type").HasMaxLength(20);
-            e.Property(p => p.DiscountValue).HasColumnName("discount_value").HasPrecision(10, 2);
-            e.Property(p => p.MinOrderAmount).HasColumnName("min_order_amount").HasPrecision(10, 2);
-            e.Property(p => p.MaxUses).HasColumnName("max_uses");
-            e.Property(p => p.UsedCount).HasColumnName("used_count");
-            e.Property(p => p.ValidFrom).HasColumnName("valid_from");
-            e.Property(p => p.ValidUntil).HasColumnName("valid_until");
-            e.Property(p => p.IsActive).HasColumnName("is_active");
-            e.Property(p => p.CreatedAt).HasColumnName("created_at");
+            e.Property(p => p.DiscountType).HasMaxLength(20);
+            e.Property(p => p.DiscountValue).HasPrecision(10, 2);
+            e.Property(p => p.MinOrderAmount).HasColumnName("min_booking_value").HasPrecision(10, 2);
+            e.Property(p => p.UsedCount).HasColumnName("uses_count");
         });
 
         mb.Entity<PlatformFeeConfig>(e =>
         {
-            e.ToTable("platform_fee_configs", "payments");
+            // Singular: the table is payments.platform_fee_config.
+            e.ToTable("platform_fee_config", "payments");
             e.HasKey(p => p.Id);
-            e.Property(p => p.Id).HasColumnName("id");
-            e.Property(p => p.FeePercentage).HasColumnName("fee_percentage").HasPrecision(5, 4);
-            e.Property(p => p.EffectiveFrom).HasColumnName("effective_from");
-            e.Property(p => p.CreatedBy).HasColumnName("created_by");
-            e.Property(p => p.CreatedAt).HasColumnName("created_at");
+            e.Property(p => p.FeePercentage).HasPrecision(5, 4);
         });
     }
 }

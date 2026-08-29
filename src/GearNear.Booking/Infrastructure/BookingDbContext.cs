@@ -89,7 +89,8 @@ public class BookingDbContext(DbContextOptions<BookingDbContext> options) : DbCo
 
         mb.Entity<PlatformFeeConfig>(e =>
         {
-            e.ToTable("platform_fee_configs", "payments");
+            // Singular: the table is payments.platform_fee_config.
+            e.ToTable("platform_fee_config", "payments");
             e.HasKey(p => p.Id);
             e.Property(p => p.FeePercentage).HasColumnName("fee_percentage").HasPrecision(5, 4);
             e.Property(p => p.EffectiveFrom).HasColumnName("effective_from");
