@@ -104,10 +104,12 @@ public class CatalogDbContext(DbContextOptions<CatalogDbContext> options) : DbCo
             e.HasKey(b => b.Id);
             e.Property(b => b.ItemId).HasColumnName("item_id");
             e.Property(b => b.BookingId).HasColumnName("booking_id");
-            e.Property(b => b.BlockStart).HasColumnName("block_start").HasColumnType("date");
-            e.Property(b => b.BlockEnd).HasColumnName("block_end").HasColumnType("date");
-            e.Property(b => b.Reason).HasColumnName("reason");
+            e.Property(b => b.BlockedDate).HasColumnName("blocked_date").HasColumnType("date");
+            e.Property(b => b.QuantityBlocked).HasColumnName("quantity_blocked");
+            e.Property(b => b.Reason).HasColumnName("reason").IsRequired();
+            e.Property(b => b.CreatedBy).HasColumnName("created_by");
             e.Property(b => b.CreatedAt).HasColumnName("created_at");
+            e.Property(b => b.UpdatedAt).HasColumnName("updated_at");
 
             e.HasOne(b => b.Item)
              .WithMany(i => i.AvailabilityBlocks)

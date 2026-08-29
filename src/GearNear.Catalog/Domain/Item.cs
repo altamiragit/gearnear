@@ -9,6 +9,9 @@ public class Item
     public string Title { get; set; } = "";
     public string Description { get; set; } = "";
     public string? Specs { get; set; }
+    /// <summary>Units the supplier holds. Availability compares blocked units per date against this.</summary>
+    public int Quantity { get; set; } = 1;
+
     public decimal DailyRate { get; set; }
     public decimal DepositAmount { get; set; }
     public short BufferDays { get; set; }

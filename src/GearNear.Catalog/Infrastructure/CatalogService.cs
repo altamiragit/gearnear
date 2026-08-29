@@ -74,10 +74,12 @@ public sealed class CatalogService(CatalogDbContext db) : ICatalogService
             var start = request.Start.Value;
             var end = request.End.Value;
 
-            query = query.Where(i => !db.ItemAvailabilityBlocks.Any(b =>
-                b.ItemId == i.Id &&
-                b.BlockStart <= end &&
-                b.BlockEnd >= start));
+            // Unavailable only when every unit is blocked on some date in the range —
+            // several rows can block one date, so they have to be summed per date.
+            query = query.Where(i => !db.ItemAvailabilityBlocks
+                .Where(b => b.ItemId == i.Id && b.BlockedDate >= start && b.BlockedDate <= end)
+                .GroupBy(b => b.BlockedDate)
+                .Any(g => g.Sum(x => x.QuantityBlocked) >= i.Quantity));
         }
 
         var totalCount = await query.CountAsync(ct);
@@ -150,7 +152,7 @@ public sealed class CatalogService(CatalogDbContext db) : ICatalogService
     {
         var item = await db.Items
             .Where(i => i.Id == itemId)
-            .Select(i => new { i.BufferDays })
+            .Select(i => new { i.BufferDays, i.Quantity })
             .FirstOrDefaultAsync(ct);
 
         if (item is null)
@@ -159,12 +161,13 @@ public sealed class CatalogService(CatalogDbContext db) : ICatalogService
         var effectiveStart = start.AddDays(-item.BufferDays);
         var effectiveEnd = end.AddDays(item.BufferDays);
 
-        var isBlocked = await db.ItemAvailabilityBlocks.AnyAsync(b =>
-            b.ItemId == itemId &&
-            b.BlockStart <= effectiveEnd &&
-            b.BlockEnd >= effectiveStart,
-            ct);
+        var blockedPerDate = await db.ItemAvailabilityBlocks
+            .Where(b => b.ItemId == itemId && b.BlockedDate >= effectiveStart && b.BlockedDate <= effectiveEnd)
+            .GroupBy(b => b.BlockedDate)
+            .Select(g => g.Sum(x => x.QuantityBlocked))
+            .ToListAsync(ct);
 
-        return !isBlocked;
+        // Available while at least one unit is free on every date in the range.
+        return !blockedPerDate.Any(blocked => blocked >= item.Quantity);
     }
 }
