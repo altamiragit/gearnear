@@ -51,8 +51,10 @@ public sealed class IdentityService : IIdentityService
         if (existingUser is not null)
             throw new InvalidOperationException("A user with this email address already exists.");
 
-        var renterRole = await _db.Roles.FirstOrDefaultAsync(r => r.Name == "renter", ct)
-            ?? throw new InvalidOperationException("Renter role not found. Ensure seed data has been applied.");
+        var roleName = ResolveSelfRegisterableRole(request.Role);
+
+        var role = await _db.Roles.FirstOrDefaultAsync(r => r.Name == roleName, ct)
+            ?? throw new InvalidOperationException($"Role '{roleName}' not found. Ensure seed data has been applied.");
 
         var user = new User
         {
@@ -70,14 +72,51 @@ public sealed class IdentityService : IIdentityService
         user.RoleAssignments.Add(new UserRoleAssignment
         {
             UserId = user.Id,
-            RoleId = renterRole.Id,
+            RoleId = role.Id,
             AssignedAt = DateTime.UtcNow
         });
 
         _db.Users.Add(user);
+
+        // Supplier-keyed tables reference supplier_profiles.id, so without this row
+        // every supplier endpoint fails to resolve a profile for the new account.
+        if (roleName == "supplier")
+        {
+            _db.SupplierProfiles.Add(new SupplierProfile
+            {
+                Id = Guid.NewGuid(),
+                UserId = user.Id,
+                BusinessName = string.IsNullOrWhiteSpace(request.BusinessName)
+                    ? request.FullName
+                    : request.BusinessName.Trim(),
+                CreatedAt = DateTime.UtcNow,
+                UpdatedAt = DateTime.UtcNow
+            });
+        }
+
         await _db.SaveChangesAsync(ct);
 
-        return await IssueTokenPairAsync(user, new[] { renterRole.Name }, ct);
+        return await IssueTokenPairAsync(user, [role.Name], ct);
+    }
+
+    /// <summary>
+    /// Whitelists the roles a stranger may grant themselves. Anything unrecognised
+    /// falls back to renter; admin and driver are refused outright rather than
+    /// silently downgraded, so a caller cannot believe it got a role it did not.
+    /// </summary>
+    private static string ResolveSelfRegisterableRole(string? requested)
+    {
+        if (string.IsNullOrWhiteSpace(requested))
+            return "renter";
+
+        return requested.Trim().ToLowerInvariant() switch
+        {
+            "renter"   => "renter",
+            "supplier" => "supplier",
+            "admin"    => throw new UnauthorizedAccessException("The admin role cannot be self-registered."),
+            "driver"   => throw new UnauthorizedAccessException("Driver accounts are created by a supplier, not self-registered."),
+            _          => "renter"
+        };
     }
 
     public async Task<AuthResult> LoginAsync(LoginRequest request, CancellationToken ct)

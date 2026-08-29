@@ -12,6 +12,7 @@ public class IdentityDbContext : DbContext
     public DbSet<UserRoleAssignment> UserRoleAssignments => Set<UserRoleAssignment>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<OAuthAccount> OAuthAccounts => Set<OAuthAccount>();
+    public DbSet<SupplierProfile> SupplierProfiles => Set<SupplierProfile>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -81,6 +82,23 @@ public class IdentityDbContext : DbContext
 
             e.HasOne(x => x.User).WithMany(u => u.RefreshTokens).HasForeignKey(x => x.UserId);
             e.HasIndex(x => x.TokenHash).HasDatabaseName("ix_refresh_tokens_hash");
+        });
+
+        modelBuilder.Entity<SupplierProfile>(e =>
+        {
+            e.ToTable("supplier_profiles");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).HasColumnName("id").HasDefaultValueSql("gen_random_uuid()");
+            e.Property(x => x.UserId).HasColumnName("user_id");
+            e.Property(x => x.BusinessName).HasColumnName("business_name").IsRequired();
+            e.Property(x => x.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("now()");
+            e.Property(x => x.UpdatedAt).HasColumnName("updated_at").HasDefaultValueSql("now()");
+
+            // Declared so EF orders the user insert before the profile; without the
+            // relationship it batches them arbitrarily and trips the FK.
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId);
+
+            e.HasIndex(x => x.UserId);
         });
 
         modelBuilder.Entity<OAuthAccount>(e =>

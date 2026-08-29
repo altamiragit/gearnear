@@ -2,7 +2,13 @@ namespace GearNear.Identity.Contracts;
 
 public record AuthResult(string AccessToken, string RefreshToken, DateTime ExpiresAt);
 
-public record RegisterRequest(string Email, string Password, string FullName, string? Phone, string? Locale, string? Timezone);
+// Role is what the sign-up page's role picker sends. Only renter and supplier are
+// self-registerable: driver_profiles.supplier_id is NOT NULL so a driver has to be
+// created by a supplier, and admin must never be self-granted.
+public record RegisterRequest(
+    string Email, string Password, string FullName, string? Phone, string? Locale, string? Timezone,
+    string? Role = null,
+    string? BusinessName = null);
 
 public record LoginRequest(string Email, string Password);
 

@@ -27,6 +27,11 @@ public class AuthController : ControllerBase
             var result = await _identityService.RegisterAsync(request, ct);
             return Ok(ApiResponse<AuthResult>.Ok(result));
         }
+        catch (UnauthorizedAccessException ex)
+        {
+            // Asking for a role that cannot be self-registered (admin, driver).
+            return StatusCode(StatusCodes.Status403Forbidden, ApiResponse<AuthResult>.Fail(ex.Message));
+        }
         catch (InvalidOperationException ex)
         {
             return Conflict(ApiResponse<AuthResult>.Fail(ex.Message));
