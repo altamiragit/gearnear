@@ -60,14 +60,25 @@ export interface DeliverySlot {
   isAvailable: boolean;
 }
 
-export interface PayoutSummary {
+// One payout per booking. Status is pending | processing | paid | failed | on_hold
+// (chk_payouts_status). netAmount always equals grossAmount - platformFee.
+export interface Payout {
   id: string;
-  amount: number;
+  bookingId: string;
+  grossAmount: number;
+  platformFee: number;
+  netAmount: number;
   status: string;
-  periodStart: string;
-  periodEnd: string;
-  bookingCount: number;
-  createdAt: string;
+  paidAt: string | null;
+  scheduledFor: string | null;
+}
+
+// Totals across every payout, not just the page being viewed.
+export interface SupplierEarnings {
+  paidTotal: number;
+  pendingTotal: number;
+  platformFeeTotal: number;
+  payoutCount: number;
 }
 
 export async function getSupplierStats(token: string): Promise<SupplierStats> {
@@ -112,10 +123,16 @@ export async function getDeliverySlots(token: string, from: string, to: string):
   return res.data ?? [];
 }
 
-export async function getPayouts(token: string, page = 1): Promise<PagedResult<PayoutSummary>> {
+export async function getPayouts(token: string, page = 1): Promise<PagedResult<Payout>> {
   const client = createApiClient(token);
-  const res = await client.get(`supplier/payouts?page=${page}&pageSize=20`).json<ApiResponse<PagedResult<PayoutSummary>>>();
+  const res = await client.get(`supplier/payouts?page=${page}&pageSize=20`).json<ApiResponse<PagedResult<Payout>>>();
   return res.data ?? { items: [], totalCount: 0, page: 1, pageSize: 20, totalPages: 0, hasNextPage: false };
+}
+
+export async function getSupplierEarnings(token: string): Promise<SupplierEarnings> {
+  const client = createApiClient(token);
+  const res = await client.get("supplier/earnings").json<ApiResponse<SupplierEarnings>>();
+  return res.data ?? { paidTotal: 0, pendingTotal: 0, platformFeeTotal: 0, payoutCount: 0 };
 }
 
 // ── Photo upload ────────────────────────────────────────────────────────────

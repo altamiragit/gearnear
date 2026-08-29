@@ -1,15 +1,22 @@
 "use client";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { DollarSign, TrendingUp, Clock, CheckCircle } from "lucide-react";
-import { getPayouts } from "@/lib/api/supplier";
+import { DollarSign, TrendingUp, Clock, CheckCircle, PauseCircle, XCircle, Loader } from "lucide-react";
+import { getPayouts, getSupplierEarnings } from "@/lib/api/supplier";
 import type { UserSession } from "@/types/auth";
 
+// Mirrors chk_payouts_status.
 const STATUS_CONFIG: Record<string, { label: string; color: string; icon: React.ElementType }> = {
-  pending:   { label: "Pending",   color: "bg-yellow-100 text-yellow-700",  icon: Clock },
-  processed: { label: "Processed", color: "bg-green-100 text-green-700",    icon: CheckCircle },
-  failed:    { label: "Failed",    color: "bg-red-100 text-red-600",         icon: TrendingUp },
+  pending:    { label: "Pending",    color: "bg-yellow-100 text-yellow-700", icon: Clock },
+  processing: { label: "Processing", color: "bg-blue-100 text-blue-700",     icon: Loader },
+  paid:       { label: "Paid",       color: "bg-green-100 text-green-700",   icon: CheckCircle },
+  failed:     { label: "Failed",     color: "bg-red-100 text-red-600",       icon: XCircle },
+  on_hold:    { label: "On hold",    color: "bg-orange-100 text-orange-700", icon: PauseCircle },
 };
+
+const money = (n: number) => `$${n.toFixed(2)}`;
+const shortDate = (iso: string) =>
+  new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 
 export function SupplierPayoutsClient({ user }: { user: UserSession }) {
   const [page, setPage] = useState(1);
@@ -19,9 +26,19 @@ export function SupplierPayoutsClient({ user }: { user: UserSession }) {
     queryFn: () => getPayouts(user.accessToken, page),
   });
 
+  // Totals come from the server so they cover every payout, not just this page.
+  const { data: earnings } = useQuery({
+    queryKey: ["supplier-earnings", user.userId],
+    queryFn: () => getSupplierEarnings(user.accessToken),
+  });
+
   const payouts = data?.items ?? [];
-  const total = payouts.filter(p => p.status === "processed").reduce((s, p) => s + p.amount, 0);
-  const pending = payouts.filter(p => p.status === "pending").reduce((s, p) => s + p.amount, 0);
+
+  const cards = [
+    { icon: DollarSign, label: "Total paid out", value: earnings ? money(earnings.paidTotal) : "—",    color: "bg-green-50 text-green-700" },
+    { icon: Clock,      label: "Pending",        value: earnings ? money(earnings.pendingTotal) : "—", color: "bg-yellow-50 text-yellow-700" },
+    { icon: TrendingUp, label: "Total payouts",  value: earnings?.payoutCount ?? "—",                  color: "bg-primary-50 text-primary-700" },
+  ];
 
   return (
     <div>
@@ -30,13 +47,8 @@ export function SupplierPayoutsClient({ user }: { user: UserSession }) {
         <p className="mt-1 text-neutral-500">Your earnings and payout history.</p>
       </div>
 
-      {/* Summary cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-10">
-        {[
-          { icon: DollarSign, label: "Total paid out", value: `$${total.toFixed(2)}`, color: "bg-green-50 text-green-700" },
-          { icon: Clock,      label: "Pending",        value: `$${pending.toFixed(2)}`, color: "bg-yellow-50 text-yellow-700" },
-          { icon: TrendingUp, label: "Total payouts",  value: data?.totalCount ?? "—",  color: "bg-primary-50 text-primary-700" },
-        ].map(({ icon: Icon, label, value, color }) => (
+        {cards.map(({ icon: Icon, label, value, color }) => (
           <div key={label} className="bg-white rounded-2xl p-5 border border-neutral-200">
             <div className={`w-10 h-10 ${color} rounded-xl flex items-center justify-center mb-3`}>
               <Icon className="w-5 h-5" />
@@ -47,7 +59,6 @@ export function SupplierPayoutsClient({ user }: { user: UserSession }) {
         ))}
       </div>
 
-      {/* Stripe connect banner if no payouts */}
       {!isLoading && payouts.length === 0 && (
         <div className="bg-white rounded-2xl border border-neutral-200 p-8 text-center mb-6">
           <p className="text-5xl mb-4">💳</p>
@@ -59,7 +70,6 @@ export function SupplierPayoutsClient({ user }: { user: UserSession }) {
         </div>
       )}
 
-      {/* Payout history */}
       {isLoading ? (
         <div className="space-y-3">
           {Array.from({ length: 5 }).map((_, i) => (
@@ -73,6 +83,12 @@ export function SupplierPayoutsClient({ user }: { user: UserSession }) {
             {payouts.map(p => {
               const cfg = STATUS_CONFIG[p.status] ?? { label: p.status, color: "bg-neutral-100 text-neutral-600", icon: DollarSign };
               const Icon = cfg.icon;
+              const when = p.paidAt
+                ? `Paid ${shortDate(p.paidAt)}`
+                : p.scheduledFor
+                  ? `Scheduled ${shortDate(p.scheduledFor)}`
+                  : "Not yet scheduled";
+
               return (
                 <div key={p.id} className="bg-white rounded-2xl border border-neutral-200 p-5 flex items-center justify-between">
                   <div className="flex items-center gap-4">
@@ -82,12 +98,14 @@ export function SupplierPayoutsClient({ user }: { user: UserSession }) {
                     <div>
                       <div className="flex items-center gap-3">
                         <span className={`text-xs font-medium px-2.5 py-1 rounded-full ${cfg.color}`}>{cfg.label}</span>
-                        <span className="text-xs text-neutral-400">{p.bookingCount} booking{p.bookingCount !== 1 ? "s" : ""}</span>
+                        <span className="text-xs text-neutral-400">{when}</span>
                       </div>
-                      <p className="text-xs text-neutral-500 mt-0.5">{p.periodStart} → {p.periodEnd}</p>
+                      <p className="text-xs text-neutral-500 mt-0.5">
+                        {money(p.grossAmount)} gross &minus; {money(p.platformFee)} platform fee
+                      </p>
                     </div>
                   </div>
-                  <p className="font-display font-bold text-neutral-900 text-lg">${p.amount.toFixed(2)}</p>
+                  <p className="font-display font-bold text-neutral-900 text-lg">{money(p.netAmount)}</p>
                 </div>
               );
             })}
