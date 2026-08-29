@@ -1,4 +1,6 @@
 using GearNear.Catalog.Contracts;
+using GearNear.Logistics.Contracts;
+using GearNear.Payments.Contracts;
 using GearNear.Shared.Common;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -9,7 +11,10 @@ namespace GearNear.Api.Controllers;
 [ApiController]
 [Route("api/v1/supplier")]
 [Authorize]
-public class SupplierController(ISupplierService supplier) : ControllerBase
+public class SupplierController(
+    ISupplierService supplier,
+    ILogisticsService logistics,
+    IPaymentsService payments) : ControllerBase
 {
     private Guid CurrentUserId => Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)
         ?? throw new UnauthorizedAccessException());
@@ -116,20 +121,82 @@ public class SupplierController(ISupplierService supplier) : ControllerBase
         }
     }
 
+    // Slot templates are recurring windows relative to a booking (DayOffset from
+    // OffsetReference), not calendar dates, so these take no date range.
     [HttpGet("slots")]
-    public ActionResult<ApiResponse<object[]>> GetSlots(
-        [FromQuery] string from, [FromQuery] string to)
+    public async Task<ActionResult<ApiResponse<IReadOnlyList<SlotTemplateDto>>>> GetSlots(
+        [FromQuery] bool activeOnly = true, CancellationToken ct = default)
     {
-        // Stub — slot management UI is built; backend CRUD coming in next iteration
-        return Ok(ApiResponse<object[]>.Ok([]));
+        var supplierId = await supplier.GetProfileIdAsync(CurrentUserId, ct);
+        var slots = await logistics.GetSupplierSlotsAsync(supplierId, activeOnly, ct);
+        return Ok(ApiResponse<IReadOnlyList<SlotTemplateDto>>.Ok(slots));
+    }
+
+    [HttpPost("slots")]
+    public async Task<ActionResult<ApiResponse<SlotTemplateDto>>> CreateSlot(
+        [FromBody] SaveSlotTemplateRequest request, CancellationToken ct)
+    {
+        var supplierId = await supplier.GetProfileIdAsync(CurrentUserId, ct);
+        try
+        {
+            var slot = await logistics.CreateSlotTemplateAsync(supplierId, request, ct);
+            return CreatedAtAction(nameof(GetSlots), ApiResponse<SlotTemplateDto>.Ok(slot));
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(ApiResponse<SlotTemplateDto>.Fail(ex.Message));
+        }
+    }
+
+    [HttpPut("slots/{templateId:guid}")]
+    public async Task<ActionResult<ApiResponse<SlotTemplateDto>>> UpdateSlot(
+        Guid templateId, [FromBody] SaveSlotTemplateRequest request, CancellationToken ct)
+    {
+        var supplierId = await supplier.GetProfileIdAsync(CurrentUserId, ct);
+        try
+        {
+            var slot = await logistics.UpdateSlotTemplateAsync(supplierId, templateId, request, ct);
+            return Ok(ApiResponse<SlotTemplateDto>.Ok(slot));
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(ApiResponse<SlotTemplateDto>.Fail(ex.Message));
+        }
+        catch (InvalidOperationException ex)
+        {
+            return NotFound(ApiResponse<SlotTemplateDto>.Fail(ex.Message));
+        }
+    }
+
+    [HttpDelete("slots/{templateId:guid}")]
+    public async Task<ActionResult> DeleteSlot(Guid templateId, CancellationToken ct)
+    {
+        var supplierId = await supplier.GetProfileIdAsync(CurrentUserId, ct);
+        try
+        {
+            await logistics.DeleteSlotTemplateAsync(supplierId, templateId, ct);
+            return NoContent();
+        }
+        catch (InvalidOperationException ex)
+        {
+            return NotFound(ApiResponse<bool>.Fail(ex.Message));
+        }
     }
 
     [HttpGet("payouts")]
-    public ActionResult<ApiResponse<PagedResult<object>>> GetPayouts(
-        [FromQuery] int page = 1, [FromQuery] int pageSize = 20)
+    public async Task<ActionResult<ApiResponse<PagedResult<PayoutDto>>>> GetPayouts(
+        [FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken ct = default)
     {
-        // Stub — Stripe Connect payout history coming in next iteration
-        var result = new PagedResult<object>([], 0, page, pageSize);
-        return Ok(ApiResponse<PagedResult<object>>.Ok(result));
+        var supplierId = await supplier.GetProfileIdAsync(CurrentUserId, ct);
+        var result = await payments.GetSupplierPayoutsAsync(supplierId, page, pageSize, ct);
+        return Ok(ApiResponse<PagedResult<PayoutDto>>.Ok(result));
+    }
+
+    [HttpGet("earnings")]
+    public async Task<ActionResult<ApiResponse<SupplierEarningsDto>>> GetEarnings(CancellationToken ct)
+    {
+        var supplierId = await supplier.GetProfileIdAsync(CurrentUserId, ct);
+        var earnings = await payments.GetSupplierEarningsAsync(supplierId, ct);
+        return Ok(ApiResponse<SupplierEarningsDto>.Ok(earnings));
     }
 }

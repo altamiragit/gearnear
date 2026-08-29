@@ -4,6 +4,9 @@ namespace GearNear.Catalog.Contracts;
 
 public interface ISupplierService
 {
+    /// <summary>Resolves the supplier_profiles PK for a user id. Tables key off the profile, never the user.</summary>
+    Task<Guid> GetProfileIdAsync(Guid userId, CancellationToken ct = default);
+
     Task<SupplierStatsDto> GetStatsAsync(Guid supplierId, CancellationToken ct = default);
     Task<PagedResult<ItemSummaryDto>> GetListingsAsync(Guid supplierId, int page, int pageSize, CancellationToken ct = default);
     Task<Guid> CreateListingAsync(Guid supplierId, CreateItemDto dto, CancellationToken ct = default);

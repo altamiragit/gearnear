@@ -15,7 +15,19 @@ public record RecordLocationRequest(Guid DriverId, decimal Lat, decimal Lng);
 public record DriverLocationDto(Guid DriverId, decimal Lat, decimal Lng, DateTime RecordedAt);
 
 public record SlotTemplateDto(
-    Guid Id, Guid SupplierId, short DayOffset, TimeOnly SlotStart, TimeOnly SlotEnd, bool IsActive);
+    Guid Id, Guid SupplierId, string Label, short DayOffset, string OffsetReference,
+    TimeOnly SlotStart, TimeOnly SlotEnd, int MaxBookings, bool IsActive);
+
+// Slot templates are recurring delivery windows applied relative to a booking,
+// not calendar dates — DayOffset counts from OffsetReference.
+public record SaveSlotTemplateRequest(
+    string Label,
+    TimeOnly SlotStart,
+    TimeOnly SlotEnd,
+    short DayOffset = 0,
+    string OffsetReference = "booking_start",
+    int MaxBookings = 5,
+    bool IsActive = true);
 
 // -----------------------------------------------------------------------
 // Driver portal read models

@@ -1,6 +1,7 @@
 using GearNear.Booking.Infrastructure;
 using GearNear.Payments.Contracts;
 using GearNear.Payments.Domain;
+using GearNear.Shared.Common;
 using GearNear.Shared.Events;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -232,13 +233,40 @@ public class PaymentsService(
 
         if (payout is null) return null;
 
-        return new PayoutDto(
-            payout.Id,
-            payout.BookingId,
-            payout.GrossAmount,
-            payout.PlatformFee,
-            payout.NetAmount,
-            payout.Status,
-            payout.PaidAt);
+        return ToDto(payout);
     }
+
+    public async Task<PagedResult<PayoutDto>> GetSupplierPayoutsAsync(
+        Guid supplierId, int page, int pageSize, CancellationToken ct = default)
+    {
+        var query = db.Payouts.Where(p => p.SupplierId == supplierId);
+
+        var totalCount = await query.CountAsync(ct);
+
+        var payouts = await query
+            .OrderByDescending(p => p.PaidAt ?? p.ScheduledFor ?? p.CreatedAt)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync(ct);
+
+        return new PagedResult<PayoutDto>(payouts.Select(ToDto).ToList(), totalCount, page, pageSize);
+    }
+
+    public async Task<SupplierEarningsDto> GetSupplierEarningsAsync(Guid supplierId, CancellationToken ct = default)
+    {
+        // One pass; the row count here is per-supplier and small.
+        var payouts = await db.Payouts
+            .Where(p => p.SupplierId == supplierId)
+            .Select(p => new { p.Status, p.NetAmount, p.PlatformFee })
+            .ToListAsync(ct);
+
+        return new SupplierEarningsDto(
+            PaidTotal:        payouts.Where(p => p.Status == "paid").Sum(p => p.NetAmount),
+            PendingTotal:     payouts.Where(p => p.Status != "paid").Sum(p => p.NetAmount),
+            PlatformFeeTotal: payouts.Sum(p => p.PlatformFee),
+            PayoutCount:      payouts.Count);
+    }
+
+    private static PayoutDto ToDto(DomainPayout p) => new(
+        p.Id, p.BookingId, p.GrossAmount, p.PlatformFee, p.NetAmount, p.Status, p.PaidAt, p.ScheduledFor);
 }

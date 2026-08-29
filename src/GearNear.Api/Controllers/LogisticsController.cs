@@ -54,7 +54,7 @@ public class LogisticsController(ILogisticsService logisticsService) : Controlle
     [Authorize]
     public async Task<IActionResult> GetSupplierSlots(Guid supplierId, CancellationToken ct)
     {
-        var result = await logisticsService.GetSupplierSlotsAsync(supplierId, ct);
+        var result = await logisticsService.GetSupplierSlotsAsync(supplierId, ct: ct);
         return Ok(result);
     }
 }

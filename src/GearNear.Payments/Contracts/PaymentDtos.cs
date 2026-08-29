@@ -23,4 +23,12 @@ public record CreateDamageClaimRequest(Guid BookingId, Guid SupplierId, string D
 public record DamageClaimDto(Guid Id, Guid BookingId, string Description, decimal ClaimedAmount, decimal? ApprovedAmount, string Status, List<string> EvidenceUrls, DateTime CreatedAt);
 
 // Payout
-public record PayoutDto(Guid Id, Guid BookingId, decimal GrossAmount, decimal PlatformFee, decimal NetAmount, string Status, DateTime? PaidAt);
+public record PayoutDto(Guid Id, Guid BookingId, decimal GrossAmount, decimal PlatformFee, decimal NetAmount, string Status, DateTime? PaidAt, DateTime? ScheduledFor = null);
+
+// Earnings summary for the supplier payouts page. Paid is money already sent;
+// Pending is everything still owed, at whatever stage.
+public record SupplierEarningsDto(
+    decimal PaidTotal,
+    decimal PendingTotal,
+    decimal PlatformFeeTotal,
+    int PayoutCount);

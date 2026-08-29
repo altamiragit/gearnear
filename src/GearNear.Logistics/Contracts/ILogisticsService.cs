@@ -7,7 +7,11 @@ public interface ILogisticsService
     Task<IReadOnlyList<DeliveryDto>> GetBookingDeliveriesAsync(Guid bookingId, CancellationToken ct = default);
     Task RecordDriverLocationAsync(RecordLocationRequest request, CancellationToken ct = default);
     Task<DriverLocationDto?> GetLatestDriverLocationAsync(Guid driverId, CancellationToken ct = default);
-    Task<IReadOnlyList<SlotTemplateDto>> GetSupplierSlotsAsync(Guid supplierId, CancellationToken ct = default);
+    // Slot templates. supplierId is the supplier_profiles PK, never a user id.
+    Task<IReadOnlyList<SlotTemplateDto>> GetSupplierSlotsAsync(Guid supplierId, bool activeOnly = true, CancellationToken ct = default);
+    Task<SlotTemplateDto> CreateSlotTemplateAsync(Guid supplierId, SaveSlotTemplateRequest request, CancellationToken ct = default);
+    Task<SlotTemplateDto> UpdateSlotTemplateAsync(Guid supplierId, Guid templateId, SaveSlotTemplateRequest request, CancellationToken ct = default);
+    Task DeleteSlotTemplateAsync(Guid supplierId, Guid templateId, CancellationToken ct = default);
 
     // Driver portal
     Task<Guid?> ResolveDriverProfileIdAsync(Guid userId, CancellationToken ct = default);

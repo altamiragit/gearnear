@@ -65,13 +65,83 @@ public class LogisticsService(LogisticsDbContext db) : ILogisticsService
         return location is null ? null : new DriverLocationDto(location.DriverId, location.Lat, location.Lng, location.RecordedAt);
     }
 
-    public async Task<IReadOnlyList<SlotTemplateDto>> GetSupplierSlotsAsync(Guid supplierId, CancellationToken ct = default)
+    public async Task<IReadOnlyList<SlotTemplateDto>> GetSupplierSlotsAsync(
+        Guid supplierId, bool activeOnly = true, CancellationToken ct = default)
     {
         var slots = await db.DeliverySlotTemplates
-            .Where(s => s.SupplierId == supplierId && s.IsActive)
+            .Where(s => s.SupplierId == supplierId && (!activeOnly || s.IsActive))
+            .OrderBy(s => s.DayOffset).ThenBy(s => s.SlotStart)
             .ToListAsync(ct);
-        return slots.Select(s => new SlotTemplateDto(s.Id, s.SupplierId, s.DayOffset, s.SlotStart, s.SlotEnd, s.IsActive)).ToList();
+        return slots.Select(ToDto).ToList();
     }
+
+    public async Task<SlotTemplateDto> CreateSlotTemplateAsync(
+        Guid supplierId, SaveSlotTemplateRequest request, CancellationToken ct = default)
+    {
+        Validate(request);
+
+        var template = new DeliverySlotTemplate { Id = Guid.NewGuid(), SupplierId = supplierId };
+        Apply(template, request);
+
+        db.DeliverySlotTemplates.Add(template);
+        await db.SaveChangesAsync(ct);
+        return ToDto(template);
+    }
+
+    public async Task<SlotTemplateDto> UpdateSlotTemplateAsync(
+        Guid supplierId, Guid templateId, SaveSlotTemplateRequest request, CancellationToken ct = default)
+    {
+        Validate(request);
+
+        var template = await FindOwnedAsync(supplierId, templateId, ct);
+        Apply(template, request);
+
+        await db.SaveChangesAsync(ct);
+        return ToDto(template);
+    }
+
+    public async Task DeleteSlotTemplateAsync(Guid supplierId, Guid templateId, CancellationToken ct = default)
+    {
+        var template = await FindOwnedAsync(supplierId, templateId, ct);
+        db.DeliverySlotTemplates.Remove(template);
+        await db.SaveChangesAsync(ct);
+    }
+
+    // Scoping the lookup by supplier means another supplier's template reads as
+    // absent rather than forbidden, so ids cannot be probed.
+    private async Task<DeliverySlotTemplate> FindOwnedAsync(Guid supplierId, Guid templateId, CancellationToken ct) =>
+        await db.DeliverySlotTemplates
+            .FirstOrDefaultAsync(s => s.Id == templateId && s.SupplierId == supplierId, ct)
+        ?? throw new InvalidOperationException($"Slot template {templateId} not found.");
+
+    // Mirrors chk_delivery_slot_templates_window, _max_bookings_positive and
+    // chk_slot_offset_reference so a bad request is a 400, not a 500 from Postgres.
+    private static void Validate(SaveSlotTemplateRequest r)
+    {
+        if (string.IsNullOrWhiteSpace(r.Label))
+            throw new ArgumentException("Label is required.");
+        if (r.SlotEnd <= r.SlotStart)
+            throw new ArgumentException("Slot end must be after slot start.");
+        if (r.MaxBookings <= 0)
+            throw new ArgumentException("Max bookings must be greater than zero.");
+        if (!SlotOffsetReference.IsValid(r.OffsetReference))
+            throw new ArgumentException("Offset reference must be booking_start, booking_end or confirmation.");
+    }
+
+    private static void Apply(DeliverySlotTemplate t, SaveSlotTemplateRequest r)
+    {
+        t.Label           = r.Label.Trim();
+        t.SlotStart       = r.SlotStart;
+        t.SlotEnd         = r.SlotEnd;
+        t.DayOffset       = r.DayOffset;
+        t.OffsetReference = r.OffsetReference;
+        t.MaxBookings     = r.MaxBookings;
+        t.IsActive        = r.IsActive;
+    }
+
+    private static SlotTemplateDto ToDto(DeliverySlotTemplate s) => new(
+        s.Id, s.SupplierId, s.Label, s.DayOffset, s.OffsetReference,
+        s.SlotStart, s.SlotEnd, s.MaxBookings, s.IsActive);
 
     // -------------------------------------------------------------------
     // Driver portal

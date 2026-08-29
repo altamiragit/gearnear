@@ -9,7 +9,7 @@ namespace GearNear.Catalog.Infrastructure;
 public sealed class SupplierService(CatalogDbContext db, IFileStorage fileStorage) : ISupplierService
 {
     // JWT subject is user_id; items/bookings key off supplier_profiles.id
-    private async Task<Guid> GetProfileIdAsync(Guid userId, CancellationToken ct)
+    public async Task<Guid> GetProfileIdAsync(Guid userId, CancellationToken ct = default)
     {
         var profile = await db.SupplierProfiles
             .FirstOrDefaultAsync(sp => sp.UserId == userId, ct)
