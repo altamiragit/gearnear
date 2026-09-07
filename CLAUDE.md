@@ -2,7 +2,7 @@
 
 GearNear is a traveler equipment rental platform. Business travellers reserve gear (monitors, standing desks, strollers, car seats) online and have it delivered to their hotel before arrival.
 
-**Launch target: 15 July 2026**
+**Status:** pre-launch. The original 15 July 2026 target passed. Renter, supplier, driver and admin portals are built and the core paths are verified against a running stack; what remains is payments verification, OAuth completion and deployment (see *Remaining* below).
 
 ---
 
@@ -11,8 +11,8 @@ GearNear is a traveler equipment rental platform. Business travellers reserve ge
 | Layer | Tech |
 |-------|------|
 | Database | PostgreSQL 18 + PostGIS, pg_trgm, pgcrypto — local DB `gearnear` |
-| API | .NET 8 Web API — modular monolith, 8 C# module assemblies |
-| Frontend | Next.js 14 App Router + Tailwind v4 + shadcn/ui + Framer Motion |
+| API | .NET 8 Web API — modular monolith, 9 module assemblies + host |
+| Frontend | Next.js 16 App Router (Turbopack) + Tailwind v4 + shadcn/ui + Framer Motion |
 | Auth | iron-session v8 (httpOnly cookie), HS256 JWT from API |
 | Payments | Stripe PaymentElement + Connect |
 | State | TanStack Query v5 (server), Zustand persisted (cart) |
@@ -23,23 +23,23 @@ GearNear is a traveler equipment rental platform. Business travellers reserve ge
 ## Project Layout
 
 ```
-C:\GearNear\
-├── db\migrations\          # 000–014 SQL migration files
-├── src\                    # .NET 8 solution
+C:\GearNear\                # single git repo, branch `main`
+├── db\migrations\          # 000–019 SQL migration files
+├── src\                    # .NET 8 solution (GearNear.sln)
 │   ├── GearNear.Api\       # ASP.NET Core host — port 5045 (http)
 │   ├── GearNear.Shared\    # ApiResponse<T>, PagedResult<T>, IEventBus, IFileStorage
-│   ├── GearNear.Identity\  # Users, JWT, refresh tokens, supplier/driver profiles
+│   ├── GearNear.Identity\  # Users, JWT, refresh tokens, OAuth, supplier profiles
 │   ├── GearNear.Catalog\   # Cities, categories, items, photos, supplier service
 │   ├── GearNear.Booking\   # Booking state machine, holds, availability blocks
 │   ├── GearNear.Payments\  # Stripe PaymentIntent, webhooks, payouts, promos
-│   ├── GearNear.Logistics\ # Deliveries, driver location, delivery slots
+│   ├── GearNear.Logistics\ # Deliveries, driver location, delivery slot templates
 │   ├── GearNear.Notifications\ # Notification queue + stub sender
 │   ├── GearNear.Reviews\   # Reviews, supplier responses
-│   └── GearNear.Admin\     # Disputes, feature flags (stub)
-└── web\                    # Next.js 14 app — port 3000
+│   └── GearNear.Admin\     # Disputes, feature flags, audit
+└── web\                    # Next.js app — port 3000, 21 pages
     └── src\
         ├── app\            # App Router pages
-        ├── components\     # UI components (nav, landing, browse, supplier)
+        ├── components\     # UI components (nav, landing, browse, supplier, driver, admin)
         ├── lib\api\        # catalog.ts, booking.ts, supplier.ts, client.ts
         ├── stores\         # cart-store.ts (Zustand)
         ├── lib\auth\       # session.ts (iron-session)
@@ -53,9 +53,8 @@ C:\GearNear\
 **API** (stop with Ctrl+C):
 ```powershell
 cd C:\GearNear\src\GearNear.Api
-dotnet run
-# Listens on http://localhost:5045
-# Swagger: http://localhost:5045/swagger
+dotnet run --launch-profile http
+# http://localhost:5045   Swagger: /swagger
 ```
 
 **Frontend**:
@@ -65,12 +64,11 @@ npm run dev
 # http://localhost:3000
 ```
 
+Stop the API before rebuilding — a running host locks the module DLLs and `dotnet build` fails with MSB3021 file-copy errors that look like compile failures but are not.
+
 **Database** (PostgreSQL 18, local):
-- Host: `localhost:5432`
-- DB: `gearnear`
-- User: `postgres`
-- Password: in `C:\Users\niros\AppData\Roaming\Microsoft\UserSecrets\gearnear-api-dev\secrets.json`
-  - Key: `ConnectionStrings:Default`
+- Host `localhost:5432`, DB `gearnear`, user `postgres`
+- Password in `C:\Users\niros\AppData\Roaming\Microsoft\UserSecrets\gearnear-api-dev\secrets.json` under `ConnectionStrings:Default`
 
 ---
 
@@ -79,58 +77,68 @@ npm run dev
 - **TEXT + CHECK** constraints instead of PG ENUMs (non-locking migrations)
 - **NUMERIC(10,2)** for money, **TIMESTAMPTZ** everywhere (UTC), **UUID PKs** via `gen_random_uuid()`
 - **9 schemas**: `identity`, `catalog`, `booking`, `payments`, `logistics`, `notifications`, `reviews`, `messaging`, `admin`
-- EF Core uses `UseSnakeCaseNamingConvention()` — all C# PascalCase properties map to snake_case columns automatically. Explicit `HasColumnName` overrides are only needed for non-obvious mappings.
-- `supplier_profiles.id` is the profile PK (UUID). `supplier_profiles.user_id` is the FK to `identity.users.id`. Items, bookings, and payouts all FK to `supplier_profiles.id`, NOT `user_id`. Always resolve profile id from user id before querying those tables.
+- EF Core uses `UseSnakeCaseNamingConvention()`. Declare `HasColumnName` **only** where the real column diverges from the convention — an override that merely restates the convention hides drift instead of preventing it.
+- `supplier_profiles.id` is the profile PK. `supplier_profiles.user_id` is the FK to `identity.users.id`. Items, bookings, payouts and slot templates all FK to `supplier_profiles.id`, **not** `user_id`. Resolve the profile id from the user id first — `ISupplierService.GetProfileIdAsync` does this.
+
+### Migrations
+
+There is **no migration runner and no applied-migrations table**, so the only way to know what a database has is to inspect it. Apply by hand:
+
+```powershell
+& "C:\Program Files\PostgreSQL\18\bin\psql.exe" -h localhost -U postgres -d gearnear -v ON_ERROR_STOP=1 -f db\migrations\NNN.sql
+```
+
+000–019 are applied to the local dev DB. 016–019 were written specifically to close code↔schema gaps: 016 adds the booking columns the checkout captures, 017 adds `payouts.scheduled_for`, 018 backfills and NOT-NULLs the booking money columns, 019 creates `identity.oauth_accounts`.
 
 ---
 
 ## Key Architectural Facts
 
-- **4 roles**: `renter`, `supplier`, `driver`, `admin`
-- Route protection in `middleware.ts`: `/supplier/*` → supplier/admin only; `/driver/*` → driver/admin only; `/admin/*` → admin only
-- All API responses wrapped: `ApiResponse<T> { success, data, error }`
-- Paged responses: `PagedResult<T> { items, totalCount, page, pageSize, totalPages, hasNextPage }`
-- API client: `createApiClient(accessToken?)` in `lib/api/client.ts` — prefix URL is `NEXT_PUBLIC_API_URL/api/v1`
-- Tailwind v4: uses `@theme {}` block in `globals.css`, NOT `tailwind.config.ts` (ignored by v4)
-- Primary color: teal (`--color-primary-*`), Accent: amber (`--color-accent-*`)
-- Fonts: Inter (body), Plus Jakarta Sans (display/headings), JetBrains Mono (mono)
+- **4 roles**: `renter`, `supplier`, `driver`, `admin`. Only **renter and supplier are self-registerable** — `admin` is refused so it cannot be self-granted, and `driver` is refused because `driver_profiles.supplier_id` is NOT NULL, so a driver must be created by a supplier. Both refusals are 403.
+- Registering as a supplier also writes the `identity.supplier_profiles` row; without it every supplier endpoint fails to resolve a profile.
+- Route protection in `middleware.ts`: `/supplier/*` → supplier/admin; `/driver/*` → driver/admin; `/admin/*` → admin only.
+- All API responses wrapped: `ApiResponse<T> { success, data, error }`; paged as `PagedResult<T>`.
+- API client: `createApiClient(accessToken?)` in `lib/api/client.ts`, prefix `NEXT_PUBLIC_API_URL/api/v1`.
+- Tailwind v4 uses the `@theme {}` block in `globals.css`, **not** `tailwind.config.ts`.
+- Primary colour teal (`--color-primary-*`), accent amber. Fonts: Inter (body), Plus Jakarta Sans (display), JetBrains Mono.
 
 ---
 
 ## Pages Built
 
-| Route | Status |
-|-------|--------|
-| `/` | Landing page (hero, categories, how-it-works, cities, stats, footer) |
-| `/sign-in` | Split-panel auth with Framer Motion |
-| `/sign-up` | 2-step animated (role select → account details) |
-| `/browse` | Item grid with filters (city, category, max rate) |
-| `/items/[id]` | Photo gallery, specs, sticky booking panel |
+| Route | Notes |
+|-------|-------|
+| `/` | Landing (hero, categories, how-it-works, cities, stats, footer) |
+| `/sign-in`, `/sign-up` | Split-panel auth; sign-up is 2-step with a role picker (renter/supplier) |
+| `/browse` | Item grid, filters (city, category, max rate, date range) |
+| `/items/[id]` | Gallery, specs, sticky booking panel |
 | `/(renter)/checkout` | 3-step: review → Stripe PaymentElement → confirmation |
-| `/(renter)/dashboard` | Renter stats + bookings list |
-| `/supplier/dashboard` | Supplier stats + recent bookings + quick actions |
-| `/supplier/listings` | Manage items + inline create form |
-| `/supplier/bookings` | Booking list with Accept/Decline for pending |
-| `/supplier/slots` | Weekly delivery calendar (read-only; write stubbed) |
-| `/supplier/payouts` | Earnings summary + payout history (Stripe stubbed) |
-| `/driver/deliveries` | Delivery/pickup queue: Available/Assigned/In-transit/Completed tabs, claim → start → mark delivered / report issue |
-| `/driver/location` | Live location sharing (browser Geolocation → throttled pings to API) |
+| `/(renter)/dashboard` | Renter stats + bookings |
+| `/supplier/dashboard` | Stats, recent bookings, quick actions |
+| `/supplier/listings` | Manage items, inline create, photo manager |
+| `/supplier/bookings` | Accept/decline pending |
+| `/supplier/slots` | Delivery-window templates: create, edit, activate, delete |
+| `/supplier/payouts` | Earnings summary + payout history |
+| `/driver`, `/driver/deliveries`, `/driver/location` | Delivery queue and live location sharing |
+| `/admin/overview`, `/users`, `/disputes`, `/flags`, `/audit` | Admin portal |
 
 ---
 
-## API Endpoints Built
+## API Endpoints
+
+Base `api/v1`. Full list is in the controllers; the shapes worth knowing:
 
 | Module | Endpoints |
 |--------|-----------|
-| Auth | POST /auth/register, /auth/login, /auth/refresh, GET /auth/me |
-| Catalog | GET /cities, /categories, /items, /items/{id}, /items/{id}/availability |
-| Supplier | GET /supplier/stats, /supplier/listings, /supplier/bookings; POST /supplier/listings, /supplier/bookings/{id}/confirm, /supplier/bookings/{id}/decline; PATCH /supplier/listings/{id}/active |
-| Booking | POST /bookings/draft, /bookings/{id}/confirm, /bookings/{id}/cancel; GET /bookings/{id}, /bookings/renter/{userId} |
-| Payments | POST /payments/intent, /payments/webhook; GET /payments/promo |
-| Logistics | POST /logistics/deliveries, /logistics/driver/location; PUT /logistics/deliveries/status; GET /logistics/deliveries/booking/{id}, /logistics/driver/{id}/location, /logistics/slots/{supplierId} |
-| Driver | GET /driver/stats, /driver/deliveries?status=, /driver/deliveries/{id}; POST /driver/deliveries/{id}/{claim\|start\|complete\|fail}, /driver/location — resolves driver_profile from JWT |
-| Notifications | GET /notifications; POST /notifications/queue |
-| Reviews | POST /reviews; GET /reviews/{entityType}/{entityId} |
+| Auth | POST `/auth/register`, `/auth/login`, `/auth/refresh`, `/auth/oauth`; GET `/auth/me` |
+| Catalog | GET `/cities`, `/categories`, `/items`, `/items/{id}`, `/items/{id}/availability` |
+| Supplier | GET `/supplier/stats`, `/listings`, `/bookings`, `/slots`, `/payouts`, `/earnings`; POST `/listings`, `/slots`, `/bookings/{id}/confirm\|decline`, `/listings/{id}/photos`; PUT `/slots/{id}`; PATCH `/listings/{id}/active`; DELETE `/slots/{id}`, `/listings/{id}/photos/{photoId}` |
+| Booking | POST `/bookings`, `/bookings/{id}/confirm\|cancel`; GET `/bookings/{id}`, `/bookings/renter/{userId}` |
+| Payments | POST `/payments/intent`, `/webhook`, **`/promotions/validate`**, `/damage-claims`; GET `/payments/payouts/{bookingId}` |
+| Logistics | POST `/logistics/deliveries`, `/driver/location`; PUT `/deliveries/status`; GET `/deliveries/booking/{id}`, `/driver/{id}/location`, `/slots/{supplierId}` |
+| Driver | GET `/driver/stats`, `/deliveries`, `/deliveries/{id}`; POST `/deliveries/{id}/{op}`, `/driver/location` |
+| Reviews | POST `/reviews`, `/reviews/{id}/supplier-response`; GET `/reviews/entity/{revieweeId}`, `/reviews/{id}` |
+| Admin | GET `/admin/stats`, `/users`, `/disputes`, `/flags`, `/audit`; POST `/disputes/{id}/resolve`; PUT `/flags/{key}`; PATCH `/users/{id}/active`, `/flags/{key}/toggle` |
 
 ---
 
@@ -138,43 +146,60 @@ npm run dev
 
 | Account | Email | Password | Role |
 |---------|-------|----------|------|
-| Test Supplier | supplier@test.com | (bcrypt placeholder — use register flow) | supplier |
+| Test Supplier | supplier@test.com | (bcrypt placeholder — cannot log in) | supplier |
 | Test Driver | driver@test.com | DriverPass123! | driver |
 | Test Renter | renter@test.com | RenterPass123! | renter |
 
-- Supplier profile id: `11111111-1111-0000-0000-000000000001`
-- Supplier user id: `11111111-0000-0000-0000-000000000001`
-- Driver profile id: `22222222-1111-0000-0000-000000000001` (owned by the test supplier)
-- 11 catalog items seeded (monitors, keyboards, docks, standing desks, baby gear)
-- Item photos use Unsplash URLs — `images.unsplash.com` is whitelisted in `next.config.ts`
-- **Migration 015 (`015_seed_driver.sql`) is applied.** It seeds the driver + renter accounts (real bcrypt via pgcrypto), 5 bookings from the renter to the test supplier with real catalog line items, and 5 deliveries covering every driver-queue status (in_transit / assigned×2 / completed / unassigned pickup). Idempotent (fixed UUIDs + ON CONFLICT). To reset the demo after clicking through: `DELETE FROM logistics.deliveries WHERE id::text LIKE 'dddddddd-%';` then re-run 015.
-- Apply migrations with psql: `& "C:\Program Files\PostgreSQL\18\bin\psql.exe" -h localhost -U postgres -d gearnear -f db\migrations\NNN.sql` (password in user-secrets). There is no automatic migration runner.
+- Supplier profile id `11111111-1111-0000-0000-000000000001`; supplier user id `11111111-0000-0000-0000-000000000001`; driver profile id `22222222-1111-0000-0000-000000000001`; renter user id `33333333-0000-0000-0000-000000000001`
+- 11 catalog items; photos use Unsplash URLs (`images.unsplash.com` whitelisted in `next.config.ts`)
+- Migration 015 seeds driver + renter with real bcrypt, 5 bookings and 5 deliveries covering every driver-queue status. Reset with `DELETE FROM logistics.deliveries WHERE id::text LIKE 'dddddddd-%';` then re-run 015.
+- The seeded **supplier** still has a placeholder hash. To test supplier flows, register a new one — registration now creates the profile row, so a fresh supplier account works end to end.
 
 ---
 
-## Remaining for Launch (by 15 July)
+## Remaining
 
-- [x] Driver portal (`/driver/deliveries`, `/driver/location`) — done + verified live end-to-end 2 Jul (migration 015 applied; login → claim → start → complete → fail all tested via API)
-- [ ] Admin dashboard (`/admin/users`, `/admin/disputes`, `/admin/flags`)
-- [ ] Stripe test keys wired up (user-secrets) + end-to-end checkout smoke test
-- [ ] Supplier listing photo upload (currently no upload UI)
-- [ ] Deployment: Dockerfile + docker-compose for self-hosted VM
-- [ ] Environment config: production `appsettings.Production.json` + Next.js `.env.production`
+- [ ] Stripe test keys in user-secrets (`Stripe:SecretKey`, `Stripe:WebhookSecret`) and `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` — all still `REPLACE_WITH_…` placeholders, so checkout is unverified end to end. The Stripe code itself is complete.
+- [ ] Google OAuth client id (`OAuth:Google:ClientId` is `YOUR_GOOGLE_CLIENT_ID…`) and an Apple service id; the OAuth flow is written but untested.
+- [ ] Notification sender is a stub that only logs.
+- [ ] Deployment: Dockerfile, docker-compose, `appsettings.Production.json`, `.env.production`, health checks.
+- [ ] Supplier UI has no way to edit the business name captured at registration.
 
 ---
 
 ## Known Gotchas
 
-- `item_photos` table has no `is_primary` column by default — added via `ALTER TABLE catalog.item_photos ADD COLUMN is_primary BOOLEAN NOT NULL DEFAULT FALSE`. If setting up fresh, run that migration.
-- EF Core + PostgreSQL: without `UseSnakeCaseNamingConvention()`, EF quotes identifiers as `"Id"` (uppercase) which PostgreSQL rejects. All 8 module DbContexts call `.UseSnakeCaseNamingConvention()` in their `AddDbContext` registration.
-- Booking `supplier_id` FK points to `identity.supplier_profiles.id`, NOT `identity.users.id`. Always do a profile lookup before querying bookings by supplier.
-- Tailwind v4 does NOT read `tailwind.config.ts` for custom colors — they must be in the `@theme {}` block in `globals.css`.
-- Next.js `next/image` requires external hostnames to be whitelisted in `next.config.ts` under `images.remotePatterns`.
-- **Logistics EF layer was reconciled with the real DB schema (2 Jul).** The `Delivery` entity had drifted (`delivery_type`/`scheduled_at`/`delivered_at`/`notes`) from the actual columns (`type`/`scheduled_date`+windows/`completed_at`/`driver_notes`); `DriverLocation` mapped a non-existent `accuracy_meters`; `DeliverySlotTemplate` mapped a non-existent `created_at`. All now rely on `UseSnakeCaseNamingConvention()` matching the schema — do not re-add explicit `HasColumnName` overrides that fight the real columns.
-- **JWT now carries short `role` + `name` claims (2 Jul).** `ClaimTypes.Role` serialises under a long URI key the SPA can't read, so `/api/auth/login` was defaulting every account to `renter` and no non-renter portal was reachable. `IdentityService.SelectPrimaryRole` picks the highest-privilege role (admin > supplier > driver > renter). **Requires an API restart**; existing logged-in sessions must sign in again.
-- `deliveries.status` CHECK allows only `unassigned|assigned|in_transit|completed|failed`; `type` only `delivery|pickup`. The driver flow transitions unassigned →(claim)→ assigned →(start)→ in_transit →(complete)→ completed, or → failed.
-- `logistics.driver_locations.position` (PostGIS geography) is set by a DB trigger, not by EF — the entity only writes `lat`/`lng`/`recorded_at`.
-- **Login was fully broken by schema drift (fixed 2 Jul):** `IdentityDbContext` mapped `UserRoleAssignment.AssignedAt` → `assigned_at`, but the real column is `granted_at`. Every login threw `42703: column assigned_at does not exist`, so no portal was reachable. Now maps `granted_at`.
-- **`SupplierService` raw SQL used wrong column names (fixed 2 Jul):** `booking_ref` → `reference`, `total_amount` → `total_rental_amount`. (The supplier UI's status vocabulary — `pending_confirmation` etc. — still doesn't match the DB CHECK values like `pending_payment`/`delivered`; the pending-count filter is a no-op until reconciled. Separate follow-up.)
-- **Never name an attribute-route parameter `{action}`** (also `{controller}`, `{area}`): they're reserved MVC route tokens and routing silently 404s ("POST requests are not supported"). The driver advance endpoint uses `{op}`.
-- The whole stack has been column-verified against the live `gearnear` DB for the driver flow. Other modules (Payments/Booking/Reviews) may still carry untested EF↔schema drift like the bugs above — verify against the DB before trusting them.
+**Schema ↔ code**
+
+- The database is the source of truth. Both large drift incidents were fixed by changing the code, not the schema. If EF disagrees with a column, check the table before "fixing" the entity.
+- `payments.platform_fee_config` is **singular**, and is mapped by two DbContexts (Payments and Booking).
+- `payments.payments` uses `stripe_intent_id`, has a NOT NULL `type` with an 8-value CHECK (`PaymentType`), and carries **no** fee columns — fee breakdown lives on `payouts`, where `chk_payouts_net_equals_gross_minus_fee` requires `net = gross - platform_fee` exactly.
+- `catalog.item_availability_blocks` is **one row per blocked date** with a `quantity_blocked`, not a date range. Two partial unique indexes allow one manual block plus one row per booking on the same (item, date), so availability must **sum per date** and compare against `items.quantity`. Treating any block as full unavailability under-sells multi-unit listings.
+- `booking.bookings` money columns are NOT NULL as of 018. Before that, a nullable column mapped to a non-nullable `decimal` threw `InvalidCastException` on read — the failure mode to expect whenever nullability disagrees.
+- Check CHECK constraints before inventing status strings: damage claims are `open|renter_responded|admin_ruling|resolved` (not `pending`), payouts `pending|processing|paid|failed|on_hold` (not `processed`).
+- `logistics.driver_locations.position` (PostGIS) is set by a trigger, not EF — write only `lat`/`lng`/`recorded_at`.
+- `deliveries.status` allows `unassigned|assigned|in_transit|completed|failed`; `type` only `delivery|pickup`.
+
+**.NET / EF**
+
+- `System.IdentityModel.Tokens.Jwt` and `Microsoft.IdentityModel.JsonWebTokens` both declare `JwtRegisteredClaimNames`. Both are needed here, so a `using` alias binds the name to the modern one.
+- JWT carries short `role` and `name` claims because `ClaimTypes.Role` serialises under a long URI key the SPA cannot read. `SelectPrimaryRole` picks the highest-privilege role. Changing claims **requires an API restart** and re-login.
+- Declare a relationship for any FK you insert across in the same `SaveChanges`, or EF batches the inserts in arbitrary order and trips the constraint.
+- Never name an attribute-route parameter `{action}` (or `{controller}`/`{area}`) — reserved MVC tokens, and routing silently 404s. The driver advance endpoint uses `{op}`.
+- A correlated `GroupBy` inside `Where` **does** translate on Npgsql — the browse availability filter relies on it.
+
+**Frontend**
+
+- `<input type="time">` produces `"HH:mm"`, but `TimeOnly` only parses `"HH:mm:ss"`. Normalise at the API-client boundary.
+- `ky` throws on non-2xx **before** the body is read, so the API's `ApiResponse.error` is lost behind a generic "Request failed" unless the error body is read explicitly.
+- Tailwind v4 ignores `tailwind.config.ts` for custom colours.
+- `next/image` needs external hostnames whitelisted in `next.config.ts`.
+- Frontend types were repeatedly invented rather than matched to the API (payouts and slots both shipped against shapes the backend never returned, and neither was noticed because the endpoints returned hardcoded empties). Check the DTO before trusting an interface in `lib/api/`.
+
+**Serving files**
+
+- `LocalFileStorage` writes under `FileStorage:BasePath` and advertises `FileStorage:BaseUrl`. The API serves that directory itself via a static-file provider whose request path is derived from `BaseUrl`, so the two cannot drift; the directory is created at startup.
+
+**Verification**
+
+- A green build and a clean `tsc` prove very little here. Every serious bug this codebase has produced — broken login, unreadable bookings, 400s on save, blank payout rows — compiled perfectly. Run the API and exercise the endpoint, or drive the page in a browser.
