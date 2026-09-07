@@ -50,14 +50,30 @@ export interface CreateItemRequest {
   categoryId: string;
 }
 
-export interface DeliverySlot {
+// A recurring delivery window, not a dated slot. dayOffset counts from
+// offsetReference, so "-1 / booking_start" means the day before a rental begins.
+export type SlotOffsetReference = "booking_start" | "booking_end" | "confirmation";
+
+export interface SlotTemplate {
   id: string;
-  date: string;
-  startTime: string;
-  endTime: string;
-  maxDeliveries: number;
-  currentBookings: number;
-  isAvailable: boolean;
+  supplierId: string;
+  label: string;
+  dayOffset: number;
+  offsetReference: SlotOffsetReference;
+  slotStart: string;
+  slotEnd: string;
+  maxBookings: number;
+  isActive: boolean;
+}
+
+export interface SaveSlotTemplateRequest {
+  label: string;
+  slotStart: string;
+  slotEnd: string;
+  dayOffset: number;
+  offsetReference: SlotOffsetReference;
+  maxBookings: number;
+  isActive: boolean;
 }
 
 // One payout per booking. Status is pending | processing | paid | failed | on_hold
@@ -117,10 +133,59 @@ export async function updateBookingStatus(token: string, bookingId: string, acti
   await client.post(`supplier/bookings/${bookingId}/${action}`);
 }
 
-export async function getDeliverySlots(token: string, from: string, to: string): Promise<DeliverySlot[]> {
+// ky throws on non-2xx before the body is read, so the ApiResponse.error the API
+// sends is otherwise lost behind a generic "Request failed".
+async function apiError(e: unknown, fallback: string): Promise<Error> {
+  const res = (e as { response?: Response }).response;
+  if (res) {
+    try {
+      const body = await res.json() as ApiResponse<unknown>;
+      if (body?.error) return new Error(body.error);
+    } catch { /* body was not an ApiResponse */ }
+  }
+  return new Error(fallback);
+}
+
+// <input type="time"> yields "HH:mm", but TimeOnly only parses "HH:mm:ss".
+const toApiTime = (t: string) => (t.length === 5 ? `${t}:00` : t);
+
+const toApiPayload = (data: SaveSlotTemplateRequest): SaveSlotTemplateRequest => ({
+  ...data,
+  slotStart: toApiTime(data.slotStart),
+  slotEnd: toApiTime(data.slotEnd),
+});
+
+export async function getSlotTemplates(token: string, activeOnly = false): Promise<SlotTemplate[]> {
   const client = createApiClient(token);
-  const res = await client.get(`supplier/slots?from=${from}&to=${to}`).json<ApiResponse<DeliverySlot[]>>();
+  const res = await client.get(`supplier/slots?activeOnly=${activeOnly}`).json<ApiResponse<SlotTemplate[]>>();
   return res.data ?? [];
+}
+
+export async function createSlotTemplate(token: string, data: SaveSlotTemplateRequest): Promise<SlotTemplate> {
+  const client = createApiClient(token);
+  try {
+    const res = await client.post("supplier/slots", { json: toApiPayload(data) }).json<ApiResponse<SlotTemplate>>();
+    if (!res.data) throw new Error(res.error ?? "Could not create the delivery window.");
+    return res.data;
+  } catch (e) {
+    throw await apiError(e, "Could not create the delivery window.");
+  }
+}
+
+export async function updateSlotTemplate(token: string, id: string, data: SaveSlotTemplateRequest): Promise<SlotTemplate> {
+  const client = createApiClient(token);
+  try {
+    const res = await client.put(`supplier/slots/${id}`, { json: toApiPayload(data) }).json<ApiResponse<SlotTemplate>>();
+    if (!res.data) throw new Error(res.error ?? "Could not update the delivery window.");
+    return res.data;
+  } catch (e) {
+    throw await apiError(e, "Could not update the delivery window.");
+  }
+}
+
+export async function deleteSlotTemplate(token: string, id: string): Promise<void> {
+  const client = createApiClient(token);
+  await client.delete(`supplier/slots/${id}`);
 }
 
 export async function getPayouts(token: string, page = 1): Promise<PagedResult<Payout>> {
