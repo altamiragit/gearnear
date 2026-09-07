@@ -162,8 +162,25 @@ Base `api/v1`. Full list is in the controllers; the shapes worth knowing:
 - [ ] Stripe test keys in user-secrets (`Stripe:SecretKey`, `Stripe:WebhookSecret`) and `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` — all still `REPLACE_WITH_…` placeholders, so checkout is unverified end to end. The Stripe code itself is complete.
 - [ ] Google OAuth client id (`OAuth:Google:ClientId` is `YOUR_GOOGLE_CLIENT_ID…`) and an Apple service id; the OAuth flow is written but untested.
 - [ ] Notification sender is a stub that only logs.
-- [ ] Deployment: Dockerfile, docker-compose, `appsettings.Production.json`, `.env.production`, health checks.
 - [ ] Supplier UI has no way to edit the business name captured at registration.
+- [ ] The compose stack has never been run — the files are written but Docker was not exercised on this machine.
+
+---
+
+## Deployment
+
+```powershell
+cd C:\GearNear
+copy .env.example .env    # then fill it in
+docker compose up -d --build
+```
+
+- `docker-compose.yml` runs PostGIS + API + web. `.env` supplies the secrets; compose fails fast if `POSTGRES_PASSWORD`, `JWT_SECRET_KEY`, `SESSION_SECRET` or `HANGFIRE_PASSWORD` is missing.
+- **Migrations run only once**, from `db/migrations` mounted into `docker-entrypoint-initdb.d`, on the first start of an empty `db-data` volume. Later migrations must be applied by hand. That mount also loads the demo seed data (011, 015) — remove it for a real production database.
+- `NEXT_PUBLIC_*` values are baked into the frontend at build time, so changing `PUBLIC_API_URL` requires `docker compose build web`, not just a restart.
+- Health: `/health` (liveness) and `/health/ready` (also checks the database). Compose gates the `api` service on readiness.
+- `/hangfire` is behind basic auth from `Hangfire:DashboardUser` / `DashboardPassword`.
+- Uploads live on the `uploads` volume at `/var/lib/gearnear/uploads`; `FileStorage:BaseUrl` must match how browsers reach the API or photo URLs will 404.
 
 ---
 
