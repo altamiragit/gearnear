@@ -1,0 +1,79 @@
+# Local/self-hosted GearNear stack. Copy .env.example to .env and fill it in first.
+#   docker compose up -d --build
+#
+# Postgres runs the files in db/migrations in filename order on FIRST start of an
+# empty volume, which is the only migration mechanism this project has. They include
+# the demo seed data (011, 015) — drop those mounts for a real production database.
+
+services:
+  db:
+    # PostGIS, not plain postgres: 000_extensions.sql requires the postgis extension.
+    image: postgis/postgis:18-3.5
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-gearnear}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./db/migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-gearnear}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  api:
+    build:
+      context: .
+      dockerfile: src/GearNear.Api/Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__Default: "Host=db;Port=5432;Database=${POSTGRES_DB:-gearnear};Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD}"
+      Jwt__SecretKey: ${JWT_SECRET_KEY:?set JWT_SECRET_KEY in .env}
+      Cors__AllowedOrigins__0: ${PUBLIC_WEB_URL:-http://localhost:3000}
+      FileStorage__BasePath: /var/lib/gearnear/uploads
+      FileStorage__BaseUrl: ${PUBLIC_API_URL:-http://localhost:5045}/uploads
+      Hangfire__DashboardUser: ${HANGFIRE_USER:-admin}
+      Hangfire__DashboardPassword: ${HANGFIRE_PASSWORD:?set HANGFIRE_PASSWORD in .env}
+      Stripe__SecretKey: ${STRIPE_SECRET_KEY:-}
+      Stripe__WebhookSecret: ${STRIPE_WEBHOOK_SECRET:-}
+      Stripe__PublishableKey: ${STRIPE_PUBLISHABLE_KEY:-}
+      OAuth__Google__ClientId: ${GOOGLE_CLIENT_ID:-}
+      OAuth__Apple__ServiceId: ${APPLE_SERVICE_ID:-}
+    ports:
+      - "${API_PORT:-5045}:8080"
+    volumes:
+      - uploads:/var/lib/gearnear/uploads
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/health/ready || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./web
+      args:
+        # NEXT_PUBLIC_* are baked in at build time, so changing them needs a rebuild.
+        NEXT_PUBLIC_API_URL: ${PUBLIC_API_URL:-http://localhost:5045}
+        NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: ${STRIPE_PUBLISHABLE_KEY:-}
+        NEXT_PUBLIC_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+        NEXT_PUBLIC_APPLE_SERVICE_ID: ${APPLE_SERVICE_ID:-}
+    depends_on:
+      - api
+    environment:
+      SESSION_SECRET: ${SESSION_SECRET:?set SESSION_SECRET in .env}
+      NEXT_PUBLIC_API_URL: ${PUBLIC_API_URL:-http://localhost:5045}
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+    restart: unless-stopped
+
+volumes:
+  db-data:
+  uploads:

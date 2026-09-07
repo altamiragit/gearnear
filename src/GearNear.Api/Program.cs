@@ -8,8 +8,11 @@ using GearNear.Payments;
 using GearNear.Reviews;
 using GearNear.Shared.Events;
 using GearNear.Shared.Storage;
+using GearNear.Api.Infrastructure;
 using Hangfire;
+using Hangfire.Dashboard;
 using Hangfire.PostgreSql;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.OpenApi.Models;
 using Serilog;
@@ -84,12 +87,20 @@ builder.Services.AddSwaggerGen(c =>
     });
 });
 
-// CORS
+// CORS — origins come from Cors:AllowedOrigins so a deployed frontend can be
+// allowed without a rebuild. Falls back to the local dev frontend.
+var allowedOrigins = builder.Configuration
+    .GetSection("Cors:AllowedOrigins").Get<string[]>() ?? ["http://localhost:3000"];
+
 builder.Services.AddCors(opts =>
     opts.AddDefaultPolicy(p =>
-        p.WithOrigins("http://localhost:3000")
+        p.WithOrigins(allowedOrigins)
          .AllowAnyHeader()
          .AllowAnyMethod()));
+
+// Health checks: /health is liveness, /health/ready also proves the database.
+builder.Services.AddHealthChecks()
+    .AddCheck<DatabaseHealthCheck>("database", tags: ["ready"]);
 
 // Authorization
 builder.Services.AddAuthorization();
@@ -120,6 +131,21 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
-app.MapHangfireDashboard("/hangfire");
+
+app.MapHealthChecks("/health", new HealthCheckOptions { Predicate = _ => false });
+app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = c => c.Tags.Contains("ready") });
+
+// Hangfire's default filter allows local requests only, which behind a proxy means
+// everyone. Gate the dashboard on the configured credentials instead.
+app.MapHangfireDashboard("/hangfire", new DashboardOptions
+{
+    Authorization =
+    [
+        new HangfireDashboardAuthorization(
+            app.Configuration["Hangfire:DashboardUser"] ?? "admin",
+            app.Configuration["Hangfire:DashboardPassword"]
+                ?? throw new InvalidOperationException("Hangfire:DashboardPassword is not configured."))
+    ]
+});
 
 app.Run();
