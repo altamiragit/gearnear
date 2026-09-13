@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Data;
 using System.Data.Common;
 using GearNear.Admin.Contracts;
@@ -9,6 +10,38 @@ namespace GearNear.Admin.Infrastructure;
 
 public sealed class AdminService(AdminDbContext db) : IAdminService
 {
+    /// <summary>
+    /// Values chk_disputes_status permits. A status straight from the request body would
+    /// otherwise reach Postgres and come back as a 500 rather than a rejected request.
+    /// </summary>
+    private static readonly string[] DisputeStatuses =
+        ["open", "under_review", "resolved_renter", "resolved_supplier", "resolved_split", "escalated"];
+
+    /// <summary>
+    /// Stages an audit entry. Deliberately not saved here — it is written by the caller's
+    /// own SaveChanges so the action and its audit record commit together, and an entry
+    /// can never survive a change that was rolled back.
+    /// </summary>
+    private void StageAudit(
+        Guid actorId, string action, string entityType,
+        Guid? entityId, string? entityKey, object? oldValue, object? newValue)
+    {
+        db.AuditLogs.Add(new AuditLog
+        {
+            Id         = Guid.NewGuid(),
+            ActorId    = actorId,
+            Action     = action,
+            EntityType = entityType,
+            EntityId   = entityId,
+            EntityKey  = entityKey,
+            OldValue   = oldValue is null ? null : JsonSerializer.Serialize(oldValue),
+            NewValue   = newValue is null ? null : JsonSerializer.Serialize(newValue),
+            CreatedAt  = DateTime.UtcNow
+            // IpAddress/UserAgent are left null: capturing them needs the HttpContext,
+            // which this service does not take. The columns accept null.
+        });
+    }
+
     // dbType is required for a NULL value: Postgres cannot infer the type of an
     // untyped null and fails the whole statement with "could not determine data type".
     private static void AddParam(DbCommand cmd, string name, object value, DbType? dbType = null)
@@ -110,12 +143,20 @@ public sealed class AdminService(AdminDbContext db) : IAdminService
         AddParam(cmd, "search", search is null ? DBNull.Value : search, DbType.String);
     }
 
-    public async Task SetUserActiveAsync(Guid userId, bool isActive, CancellationToken ct = default)
+    public async Task SetUserActiveAsync(Guid userId, Guid adminId, bool isActive, CancellationToken ct = default)
     {
         var conn = db.Database.GetDbConnection();
         await conn.OpenAsync(ct);
+        bool wasActive;
         try
         {
+            using var readCmd = conn.CreateCommand();
+            readCmd.CommandText = "SELECT email_verified_at IS NOT NULL FROM identity.users WHERE id = @userId";
+            AddParam(readCmd, "userId", userId);
+            var current = await readCmd.ExecuteScalarAsync(ct)
+                ?? throw new InvalidOperationException($"User {userId} not found.");
+            wasActive = (bool)current;
+
             using var cmd = conn.CreateCommand();
             // Verify/nullify email to enable/disable login via B2C-like flow
             cmd.CommandText = isActive
@@ -125,6 +166,10 @@ public sealed class AdminService(AdminDbContext db) : IAdminService
             await cmd.ExecuteNonQueryAsync(ct);
         }
         finally { await conn.CloseAsync(); }
+
+        StageAudit(adminId, isActive ? "user.enabled" : "user.disabled", "user", userId, null,
+            new { isActive = wasActive }, new { isActive });
+        await db.SaveChangesAsync(ct);
     }
 
     public async Task<PagedResult<AdminDisputeDto>> GetDisputesAsync(
@@ -174,15 +219,53 @@ public sealed class AdminService(AdminDbContext db) : IAdminService
         return new PagedResult<AdminDisputeDto>(results, total, page, pageSize);
     }
 
+    public async Task<Guid> CreateDisputeAsync(
+        Guid bookingId, Guid openedBy, string reason, Guid? damageClaimId, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(reason))
+            throw new ArgumentException("A dispute needs a reason.");
+
+        var dispute = new Dispute
+        {
+            Id            = Guid.NewGuid(),
+            BookingId     = bookingId,
+            OpenedBy      = openedBy,
+            Reason        = reason.Trim(),
+            Status        = "open",
+            DamageClaimId = damageClaimId,
+            CreatedAt     = DateTime.UtcNow,
+            UpdatedAt     = DateTime.UtcNow
+        };
+        db.Disputes.Add(dispute);
+
+        StageAudit(openedBy, "dispute.opened", "dispute", dispute.Id, null,
+            null, new { bookingId, reason = dispute.Reason });
+
+        await db.SaveChangesAsync(ct);
+        return dispute.Id;
+    }
+
     public async Task ResolveDisputeAsync(
         Guid disputeId, Guid adminId, ResolveDisputeDto dto, CancellationToken ct = default)
     {
+        if (!DisputeStatuses.Contains(dto.Status))
+            throw new ArgumentException(
+                $"'{dto.Status}' is not a valid dispute status. Expected one of: {string.Join(", ", DisputeStatuses)}.");
+
         var dispute = await db.Disputes.FirstOrDefaultAsync(d => d.Id == disputeId, ct)
             ?? throw new InvalidOperationException("Dispute not found.");
+
+        var before = new { status = dispute.Status, resolutionNote = dispute.ResolutionNote };
+
         dispute.Status         = dto.Status;
         dispute.ResolutionNote = dto.ResolutionNote;
         dispute.ResolvedBy     = adminId;
         dispute.ResolvedAt     = DateTime.UtcNow;
+        dispute.UpdatedAt      = DateTime.UtcNow;
+
+        StageAudit(adminId, "dispute.resolved", "dispute", dispute.Id, null,
+            before, new { status = dispute.Status, resolutionNote = dispute.ResolutionNote });
+
         await db.SaveChangesAsync(ct);
     }
 
@@ -197,25 +280,45 @@ public sealed class AdminService(AdminDbContext db) : IAdminService
     {
         var flag = await db.FeatureFlags.FirstOrDefaultAsync(f => f.Key == key, ct)
             ?? throw new InvalidOperationException("Flag not found.");
+
+        var before = flag.IsEnabled;
         flag.IsEnabled = isEnabled;
         flag.UpdatedBy = adminId;
+        flag.UpdatedAt = DateTime.UtcNow;
+
+        StageAudit(adminId, "flag.toggled", "feature_flag", null, key,
+            new { isEnabled = before }, new { isEnabled });
+
         await db.SaveChangesAsync(ct);
     }
 
     public async Task UpsertFeatureFlagAsync(
         string key, Guid adminId, bool isEnabled, string? description, CancellationToken ct = default)
     {
+        if (string.IsNullOrWhiteSpace(key))
+            throw new ArgumentException("A feature flag needs a key.");
+        key = key.Trim();
+
         var flag = await db.FeatureFlags.FirstOrDefaultAsync(f => f.Key == key, ct);
         if (flag is null)
         {
             db.FeatureFlags.Add(new FeatureFlag
                 { Key = key, IsEnabled = isEnabled, Description = description, UpdatedBy = adminId, UpdatedAt = DateTime.UtcNow });
+
+            StageAudit(adminId, "flag.created", "feature_flag", null, key,
+                null, new { isEnabled, description });
         }
         else
         {
+            var before = new { isEnabled = flag.IsEnabled, description = flag.Description };
+
             flag.IsEnabled   = isEnabled;
             flag.Description = description ?? flag.Description;
             flag.UpdatedBy   = adminId;
+            flag.UpdatedAt   = DateTime.UtcNow;
+
+            StageAudit(adminId, "flag.updated", "feature_flag", null, key,
+                before, new { isEnabled = flag.IsEnabled, description = flag.Description });
         }
         await db.SaveChangesAsync(ct);
     }

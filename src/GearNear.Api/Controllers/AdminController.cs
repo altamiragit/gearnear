@@ -36,8 +36,15 @@ public class AdminController(IAdminService admin) : ControllerBase
     public async Task<ActionResult> SetUserActive(
         Guid userId, [FromBody] SetActiveDto dto, CancellationToken ct)
     {
-        await admin.SetUserActiveAsync(userId, dto.IsActive, ct);
-        return NoContent();
+        try
+        {
+            await admin.SetUserActiveAsync(userId, CurrentUserId, dto.IsActive, ct);
+            return NoContent();
+        }
+        catch (InvalidOperationException ex)  // no such user
+        {
+            return NotFound(ApiResponse<bool>.Fail(ex.Message));
+        }
     }
 
     [HttpGet("disputes")]
@@ -53,8 +60,19 @@ public class AdminController(IAdminService admin) : ControllerBase
     public async Task<ActionResult> ResolveDispute(
         Guid disputeId, [FromBody] ResolveDisputeDto dto, CancellationToken ct)
     {
-        await admin.ResolveDisputeAsync(disputeId, CurrentUserId, dto, ct);
-        return NoContent();
+        try
+        {
+            await admin.ResolveDisputeAsync(disputeId, CurrentUserId, dto, ct);
+            return NoContent();
+        }
+        catch (ArgumentException ex)          // status outside chk_disputes_status
+        {
+            return BadRequest(ApiResponse<bool>.Fail(ex.Message));
+        }
+        catch (InvalidOperationException ex)  // no such dispute
+        {
+            return NotFound(ApiResponse<bool>.Fail(ex.Message));
+        }
     }
 
     [HttpGet("flags")]
@@ -65,16 +83,30 @@ public class AdminController(IAdminService admin) : ControllerBase
     public async Task<ActionResult> UpsertFlag(
         string key, [FromBody] UpsertFlagDto dto, CancellationToken ct)
     {
-        await admin.UpsertFeatureFlagAsync(key, CurrentUserId, dto.IsEnabled, dto.Description, ct);
-        return NoContent();
+        try
+        {
+            await admin.UpsertFeatureFlagAsync(key, CurrentUserId, dto.IsEnabled, dto.Description, ct);
+            return NoContent();
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(ApiResponse<bool>.Fail(ex.Message));
+        }
     }
 
     [HttpPatch("flags/{key}/toggle")]
     public async Task<ActionResult> ToggleFlag(
         string key, [FromBody] ToggleFlagDto dto, CancellationToken ct)
     {
-        await admin.ToggleFeatureFlagAsync(key, CurrentUserId, dto.IsEnabled, ct);
-        return NoContent();
+        try
+        {
+            await admin.ToggleFeatureFlagAsync(key, CurrentUserId, dto.IsEnabled, ct);
+            return NoContent();
+        }
+        catch (InvalidOperationException ex)  // no such flag
+        {
+            return NotFound(ApiResponse<bool>.Fail(ex.Message));
+        }
     }
 
     [HttpGet("audit")]
