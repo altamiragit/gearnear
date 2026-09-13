@@ -1,3 +1,4 @@
+using GearNear.Booking.Domain;
 using GearNear.Booking.Infrastructure;
 using GearNear.Payments.Contracts;
 using GearNear.Payments.Domain;
@@ -105,8 +106,23 @@ public class PaymentsService(
 
             if (booking is not null)
             {
+                var previousStatus = booking.Status;
                 booking.Status = "active";
                 booking.UpdatedAt = DateTime.UtcNow;
+
+                // Every other transition records itself; without this the audit trail
+                // stops at 'confirmed' and loses the one where money actually moved.
+                bookingDb.BookingStatusHistories.Add(new BookingStatusHistory
+                {
+                    Id = Guid.NewGuid(),
+                    BookingId = booking.Id,
+                    FromStatus = previousStatus,
+                    ToStatus = "active",
+                    ChangedBy = booking.RenterId,
+                    Note = $"Payment {intent.Id} succeeded",
+                    CreatedAt = DateTime.UtcNow
+                });
+
                 await bookingDb.SaveChangesAsync(ct);
             }
 

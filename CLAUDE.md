@@ -150,14 +150,22 @@ Base `api/v1`. Full list is in the controllers; the shapes worth knowing:
 
 | Account | Email | Password | Role |
 |---------|-------|----------|------|
-| Test Supplier | supplier@test.com | (bcrypt placeholder — cannot log in) | supplier |
+| Test Supplier | supplier@test.com | **unknown** — real bcrypt hash, password never recorded | supplier |
 | Test Driver | driver@test.com | DriverPass123! | driver |
 | Test Renter | renter@test.com | RenterPass123! | renter |
 
 - Supplier profile id `11111111-1111-0000-0000-000000000001`; supplier user id `11111111-0000-0000-0000-000000000001`; driver profile id `22222222-1111-0000-0000-000000000001`; renter user id `33333333-0000-0000-0000-000000000001`
 - 11 catalog items; photos use Unsplash URLs (`images.unsplash.com` whitelisted in `next.config.ts`)
 - Migration 015 seeds driver + renter with real bcrypt, 5 bookings and 5 deliveries covering every driver-queue status. Reset with `DELETE FROM logistics.deliveries WHERE id::text LIKE 'dddddddd-%';` then re-run 015.
-- The seeded **supplier** still has a placeholder hash. To test supplier flows, register a new one — registration now creates the profile row, so a fresh supplier account works end to end.
+- The seeded **supplier** (`supplier@test.com`, business name "TechRent NYC") owns the seeded items and
+  bookings, but its password was never written down — the hash is real bcrypt, not the placeholder an
+  earlier version of this file claimed. Registering a fresh supplier works end to end, but that account
+  owns none of the seeded data, so it cannot be used to exercise the supplier side of a seeded booking.
+  To reclaim the seeded account, set a known password (pgcrypto is installed):
+  ```sql
+  UPDATE identity.users SET password_hash = crypt('SupplierPass123!', gen_salt('bf'))
+  WHERE email = 'supplier@test.com';
+  ```
 
 ---
 
