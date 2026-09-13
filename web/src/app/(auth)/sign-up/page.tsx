@@ -5,6 +5,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useRouter } from "next/navigation";
+import { homeForRole } from "@/lib/auth/role-home";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import { Loader2, Mail, Lock, ArrowRight, MapPin, ShoppingBag, Package, User, Phone, Check } from "lucide-react";
@@ -89,13 +90,7 @@ export default function SignUpPage() {
       if (!res.ok) throw new Error(json.error ?? "Registration failed");
 
       toast.success("Account created! Welcome to GearNear.");
-      const redirectMap: Record<string, string> = {
-        renter: "/dashboard",
-        supplier: "/supplier",
-        driver: "/driver",
-        admin: "/admin",
-      };
-      router.push(redirectMap[json.role ?? ""] ?? "/dashboard");
+      router.push(homeForRole(json.role));
       router.refresh();
     } catch (e: unknown) {
       toast.error(e instanceof Error ? e.message : "Registration failed");
@@ -378,14 +373,8 @@ export default function SignUpPage() {
                 <SocialAuthButtons
                   requestedRole={selectedRole ?? undefined}
                   onSuccess={(role) => {
-                    const redirectMap: Record<string, string> = {
-                      renter: "/dashboard",
-                      supplier: "/supplier",
-                      driver: "/driver",
-                      admin: "/admin",
-                    };
                     toast.success("Account created! Welcome to GearNear.");
-                    router.push(redirectMap[role] ?? "/dashboard");
+                    router.push(homeForRole(role));
                     router.refresh();
                   }}
                   onError={(msg) => toast.error(msg)}

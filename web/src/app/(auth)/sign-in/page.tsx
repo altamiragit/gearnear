@@ -5,6 +5,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useRouter } from "next/navigation";
+import { homeForRole } from "@/lib/auth/role-home";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import { Loader2, Mail, Lock, ArrowRight, MapPin } from "lucide-react";
@@ -41,13 +42,7 @@ export default function SignInPage() {
       if (!res.ok) throw new Error(json.error ?? "Login failed");
 
       toast.success("Welcome back!");
-      const redirectMap: Record<string, string> = {
-        renter: "/dashboard",
-        supplier: "/supplier",
-        driver: "/driver",
-        admin: "/admin",
-      };
-      router.push(redirectMap[json.role ?? ""] ?? "/dashboard");
+      router.push(homeForRole(json.role));
       router.refresh();
     } catch (e: unknown) {
       toast.error(e instanceof Error ? e.message : "Login failed");
@@ -186,14 +181,8 @@ export default function SignInPage() {
 
           <SocialAuthButtons
             onSuccess={(role) => {
-              const redirectMap: Record<string, string> = {
-                renter: "/dashboard",
-                supplier: "/supplier",
-                driver: "/driver",
-                admin: "/admin",
-              };
               toast.success("Welcome back!");
-              router.push(redirectMap[role] ?? "/dashboard");
+              router.push(homeForRole(role));
               router.refresh();
             }}
             onError={(msg) => toast.error(msg)}
