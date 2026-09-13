@@ -59,7 +59,11 @@ export function AdminAuditClient({ user }: { user: UserSession }) {
                 </td>
                 <td className="px-5 py-3.5 text-neutral-500">{entry.entityType}</td>
                 <td className="px-5 py-3.5">
-                  <code className="text-xs text-neutral-500 font-mono">{entry.entityKey}</code>
+                  {/* Flags carry a key, disputes and users an id — show whichever exists,
+                      shortening the id so the column stays readable. */}
+                  <code className="text-xs text-neutral-500 font-mono" title={entry.entityKey ?? entry.entityId ?? ""}>
+                    {entry.entityKey ?? (entry.entityId ? `${entry.entityId.slice(0, 8)}…` : "—")}
+                  </code>
                 </td>
                 <td className="px-5 py-3.5 text-neutral-400 text-xs whitespace-nowrap">
                   {new Date(entry.createdAt).toLocaleString()}

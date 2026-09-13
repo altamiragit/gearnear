@@ -39,5 +39,7 @@ public record AuditLogDto(
     string? ActorName,
     string Action,
     string EntityType,
+    // Flags are identified by key, disputes and users by id. Exactly one is set.
     string? EntityKey,
+    Guid? EntityId,
     DateTime CreatedAt);

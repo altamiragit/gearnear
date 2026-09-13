@@ -52,7 +52,7 @@ export function AdminOverviewClient({ user }: { user: UserSession }) {
           <div className="flex items-center gap-3">
             <AlertTriangle className="w-5 h-5 text-red-600" />
             <div>
-              <p className="font-medium text-red-900">{stats!.openDisputes} open dispute{stats!.openDisputes !== 1 ? "s" : ""} need attention</p>
+              <p className="font-medium text-red-900">{stats!.openDisputes} open dispute{stats!.openDisputes !== 1 ? "s need" : " needs"} attention</p>
               <p className="text-sm text-red-700 mt-0.5">Review and resolve to maintain platform trust.</p>
             </div>
           </div>

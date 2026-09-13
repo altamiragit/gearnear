@@ -66,7 +66,9 @@ public sealed class AdminService(AdminDbContext db) : IAdminService
                     (SELECT COUNT(*) FROM catalog.items WHERE deleted_at IS NULL AND is_active) AS total_items,
                     (SELECT COUNT(*) FROM booking.bookings WHERE status IN ('confirmed','active','in_transit')) AS active_bookings,
                     (SELECT COUNT(*) FROM admin.disputes WHERE status NOT IN ('resolved_renter','resolved_supplier','resolved_split')) AS open_disputes,
-                    (SELECT COALESCE(SUM(total_rental_amount),0) FROM booking.bookings WHERE status = 'completed') AS total_revenue
+                    (SELECT COALESCE(SUM(total_rental_amount),0) FROM booking.bookings
+                      WHERE status IN ('active','delivery_scheduled','in_transit','delivered',
+                                       'pickup_scheduled','returned','completed')) AS total_revenue
                 """;
             using var r = await cmd.ExecuteReaderAsync(ct);
             await r.ReadAsync(ct);
@@ -101,7 +103,9 @@ public sealed class AdminService(AdminDbContext db) : IAdminService
             cmd.CommandText = $"""
                 SELECT u.id, u.email, u.full_name,
                        COALESCE(r.name, 'renter') AS role,
-                       u.email_verified_at IS NOT NULL AS is_active,
+                       -- Matches what login enforces. Reading email_verified_at here showed
+                       -- every self-registered account as Disabled while it signed in fine.
+                       u.suspended_at IS NULL AS is_active,
                        u.created_at,
                        (SELECT COUNT(*) FROM booking.bookings b WHERE b.renter_id = u.id) AS booking_count
                 FROM identity.users u
@@ -151,17 +155,19 @@ public sealed class AdminService(AdminDbContext db) : IAdminService
         try
         {
             using var readCmd = conn.CreateCommand();
-            readCmd.CommandText = "SELECT email_verified_at IS NOT NULL FROM identity.users WHERE id = @userId";
+            readCmd.CommandText = "SELECT suspended_at IS NULL FROM identity.users WHERE id = @userId";
             AddParam(readCmd, "userId", userId);
             var current = await readCmd.ExecuteScalarAsync(ct)
                 ?? throw new InvalidOperationException($"User {userId} not found.");
             wasActive = (bool)current;
 
             using var cmd = conn.CreateCommand();
-            // Verify/nullify email to enable/disable login via B2C-like flow
+            // suspended_at, because that is the column LoginAsync actually enforces.
+            // This previously wrote email_verified_at, which login ignores entirely —
+            // so disabling an account did nothing and the user kept signing in.
             cmd.CommandText = isActive
-                ? "UPDATE identity.users SET email_verified_at = COALESCE(email_verified_at, NOW()) WHERE id = @userId"
-                : "UPDATE identity.users SET email_verified_at = NULL WHERE id = @userId";
+                ? "UPDATE identity.users SET suspended_at = NULL, updated_at = NOW() WHERE id = @userId"
+                : "UPDATE identity.users SET suspended_at = COALESCE(suspended_at, NOW()), updated_at = NOW() WHERE id = @userId";
             AddParam(cmd, "userId", userId);
             await cmd.ExecuteNonQueryAsync(ct);
         }
@@ -338,7 +344,7 @@ public sealed class AdminService(AdminDbContext db) : IAdminService
 
             using var cmd = conn.CreateCommand();
             cmd.CommandText = $"""
-                SELECT a.id, u.full_name, a.action, a.entity_type, a.entity_key, a.created_at
+                SELECT a.id, u.full_name, a.action, a.entity_type, a.entity_key, a.entity_id, a.created_at
                 FROM admin.audit_log a
                 LEFT JOIN identity.users u ON u.id = a.actor_id
                 ORDER BY a.created_at DESC
@@ -352,7 +358,8 @@ public sealed class AdminService(AdminDbContext db) : IAdminService
                     reader.IsDBNull(1) ? "System" : reader.GetString(1),
                     reader.GetString(2), reader.GetString(3),
                     reader.IsDBNull(4) ? null : reader.GetString(4),
-                    reader.GetDateTime(5)));
+                    reader.IsDBNull(5) ? null : reader.GetGuid(5),
+                    reader.GetDateTime(6)));
             }
         }
         finally { await conn.CloseAsync(); }

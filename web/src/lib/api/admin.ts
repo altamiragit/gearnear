@@ -44,7 +44,9 @@ export interface AuditLogEntry {
   actorName: string | null;
   action: string;
   entityType: string;
+  // Flags are identified by key, disputes and users by id. Exactly one is set.
   entityKey: string | null;
+  entityId: string | null;
   createdAt: string;
 }
 
