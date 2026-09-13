@@ -153,6 +153,7 @@ Base `api/v1`. Full list is in the controllers; the shapes worth knowing:
 | Test Supplier | supplier@test.com | **unknown** — real bcrypt hash, password never recorded | supplier |
 | Test Driver | driver@test.com | DriverPass123! | driver |
 | Test Renter | renter@test.com | RenterPass123! | renter |
+| Ada Admin | admin@test.com | AdminPass123! | admin |
 
 - Supplier profile id `11111111-1111-0000-0000-000000000001`; supplier user id `11111111-0000-0000-0000-000000000001`; driver profile id `22222222-1111-0000-0000-000000000001`; renter user id `33333333-0000-0000-0000-000000000001`
 - 11 catalog items; photos use Unsplash URLs (`images.unsplash.com` whitelisted in `next.config.ts`)
@@ -228,6 +229,18 @@ docker compose up -d --build
 **Serving files**
 
 - `LocalFileStorage` writes under `FileStorage:BasePath` and advertises `FileStorage:BaseUrl`. The API serves that directory itself via a static-file provider whose request path is derived from `BaseUrl`, so the two cannot drift; the directory is created at startup.
+
+**Admin**
+
+- `admin` cannot be self-registered, by design — the account above was created directly in the database.
+- **Account suspension is `identity.users.suspended_at`, not `email_verified_at`.** Login checks only the
+  former. An earlier version of the admin console wrote the latter, so disabling a user did nothing and
+  the user list showed every self-registered account as "Disabled" while it signed in fine.
+- Every admin mutation writes an `admin.audit_log` entry. Entries are **staged, not saved separately**,
+  so they commit with the action and cannot survive a rollback. A new admin action that does not stage
+  one is a bug.
+- `audit_log.ip_address` is `inet`, so the property is `IPAddress` — a `string` there fails the insert
+  with 42804 **even when null**, because EF still writes the column.
 
 **Verification**
 
