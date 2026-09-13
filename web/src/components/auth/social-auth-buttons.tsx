@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import { GoogleSignInButton } from "./google-sign-in-button";
-import { AppleSignInButton } from "./apple-sign-in-button";
+// Apple Sign In is built (apple-sign-in-button.tsx, and the API validates Apple ID
+// tokens) but not offered: it needs a paid Apple Developer membership, a Services
+// ID and domain verification, for ground Google already covers.
 
 interface SocialAuthButtonsProps {
   requestedRole?: string;
@@ -13,7 +15,7 @@ interface SocialAuthButtonsProps {
 export function SocialAuthButtons({ requestedRole, onSuccess, onError }: SocialAuthButtonsProps) {
   const [isPending, setIsPending] = useState(false);
 
-  async function handleOAuth(provider: "google" | "apple", idToken: string) {
+  async function handleOAuth(provider: "google", idToken: string) {
     if (isPending) return;
     setIsPending(true);
     try {
@@ -25,7 +27,7 @@ export function SocialAuthButtons({ requestedRole, onSuccess, onError }: SocialA
       const json = (await res.json()) as { success: boolean; role?: string; error?: string };
 
       if (!res.ok || !json.success) {
-        onError(json.error ?? `${provider === "google" ? "Google" : "Apple"} sign-in failed`);
+        onError(json.error ?? "Google sign-in failed");
         return;
       }
 
@@ -51,12 +53,6 @@ export function SocialAuthButtons({ requestedRole, onSuccess, onError }: SocialA
         <div className={isPending ? "pointer-events-none opacity-60" : ""}>
           <GoogleSignInButton
             onCredential={(idToken) => handleOAuth("google", idToken)}
-          />
-        </div>
-
-        <div className={isPending ? "pointer-events-none opacity-60" : ""}>
-          <AppleSignInButton
-            onCredential={(idToken) => handleOAuth("apple", idToken)}
           />
         </div>
       </div>
