@@ -68,7 +68,11 @@ Stop the API before rebuilding — a running host locks the module DLLs and `dot
 
 **Database** (PostgreSQL 18, local):
 - Host `localhost:5432`, DB `gearnear`, user `postgres`
-- Password in `C:\Users\niros\AppData\Roaming\Microsoft\UserSecrets\gearnear-api-dev\secrets.json` under `ConnectionStrings:Default`
+- The connection string lives in .NET user-secrets under `ConnectionStrings:Default` — the
+  secrets id is `gearnear-api-dev` (see `GearNear.Api.csproj`). Set it with:
+  ```
+  dotnet user-secrets set "ConnectionStrings:Default" "Host=localhost;Database=gearnear;Username=postgres;Password=..." --project src/GearNear.Api
+  ```
 
 ---
 
