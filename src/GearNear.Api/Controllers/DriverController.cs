@@ -8,7 +8,9 @@ namespace GearNear.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/driver")]
-[Authorize]
+// The driver-profile lookup already refuses non-drivers; the role gate stops the
+// request before it reaches the database.
+[Authorize(Roles = "driver,admin")]
 public class DriverController(ILogisticsService logistics) : ControllerBase
 {
     public record AdvanceRequest(string? Notes, string? ProofPhotoUrl, string? FailureReason);

@@ -10,7 +10,9 @@ namespace GearNear.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/supplier")]
-[Authorize]
+// Without the role gate a renter reached the service and got a 500 from the missing
+// supplier profile, rather than a clean refusal.
+[Authorize(Roles = "supplier,admin")]
 public class SupplierController(
     ISupplierService supplier,
     ILogisticsService logistics,

@@ -8,7 +8,10 @@ namespace GearNear.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/admin")]
-[Authorize]
+// Role-gated, not merely authenticated: middleware.ts protects the /admin pages but
+// the API is the real boundary, and [Authorize] alone let any signed-in renter read
+// every user's email and disable accounts.
+[Authorize(Roles = "admin")]
 public class AdminController(IAdminService admin) : ControllerBase
 {
     private Guid CurrentUserId => Guid.Parse(
