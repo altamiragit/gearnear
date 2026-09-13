@@ -115,7 +115,9 @@ public sealed class SupplierService(CatalogDbContext db, IFileStorage fileStorag
             SupplierId    = profileId,
             Title         = dto.Title,
             Description   = dto.Description,
-            Specs         = dto.Specs,
+            // specs is NOT NULL with a '{}' default, but EF writes every mapped column
+            // explicitly, so a null here overrides the default and fails the insert.
+            Specs         = string.IsNullOrWhiteSpace(dto.Specs) ? "{}" : dto.Specs,
             DailyRate     = dto.DailyRate,
             DepositAmount = dto.DepositAmount,
             BufferDays    = dto.BufferDays,

@@ -119,8 +119,13 @@ export async function getSupplierListings(token: string, page = 1): Promise<Page
 
 export async function createListing(token: string, data: CreateItemRequest): Promise<{ id: string }> {
   const client = createApiClient(token);
-  const res = await client.post("supplier/listings", { json: data }).json<ApiResponse<{ id: string }>>();
-  return res.data!;
+  try {
+    const res = await client.post("supplier/listings", { json: data }).json<ApiResponse<{ id: string }>>();
+    if (!res.data) throw new Error(res.error ?? "Could not create the listing.");
+    return res.data;
+  } catch (e) {
+    throw await apiError(e, "Could not create the listing.");
+  }
 }
 
 export async function toggleListingActive(token: string, itemId: string, isActive: boolean): Promise<void> {

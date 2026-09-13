@@ -7,6 +7,7 @@ import { PhotoManager } from "./photo-manager";
 import { getCities, getCategories } from "@/lib/api/catalog";
 import type { UserSession } from "@/types/auth";
 import type { CreateItemRequest } from "@/lib/api/supplier";
+import { toast } from "sonner";
 import Link from "next/link";
 
 export function SupplierListingsClient({ user }: { user: UserSession }) {
@@ -34,7 +35,11 @@ export function SupplierListingsClient({ user }: { user: UserSession }) {
       qc.invalidateQueries({ queryKey: ["supplier-listings"] });
       setShowForm(false);
       setForm({ bookingType: "instant", bufferDays: 1 });
+      toast.success("Listing created.");
     },
+    // Without this a failed request is completely silent: the button appears to do
+    // nothing at all, which is exactly how a server error presented to suppliers.
+    onError: (e: Error) => toast.error(e.message || "Could not create the listing."),
   });
 
   const flatCategories = categories.flatMap(c => [c, ...(c.children ?? [])]);
@@ -43,7 +48,21 @@ export function SupplierListingsClient({ user }: { user: UserSession }) {
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!form.title || !form.dailyRate || !form.cityId || !form.categoryId || !form.description) return;
+
+    // Previously a bare `return`, so an incomplete form also looked like a dead button.
+    const missing = [
+      [!form.title, "a title"],
+      [!form.description, "a description"],
+      [!form.dailyRate, "a daily rate"],
+      [!form.cityId, "a city"],
+      [!form.categoryId, "a category"],
+    ].filter(([isMissing]) => isMissing).map(([, label]) => label as string);
+
+    if (missing.length > 0) {
+      toast.error(`Still needed: ${missing.join(", ")}.`);
+      return;
+    }
+
     createMutation.mutate(form as CreateItemRequest);
   }
 
