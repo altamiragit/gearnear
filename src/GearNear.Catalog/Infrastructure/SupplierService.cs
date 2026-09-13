@@ -1,3 +1,5 @@
+using System.Data;
+using System.Data.Common;
 using GearNear.Catalog.Contracts;
 using GearNear.Catalog.Domain;
 using GearNear.Shared.Common;
@@ -8,6 +10,25 @@ namespace GearNear.Catalog.Infrastructure;
 
 public sealed class SupplierService(CatalogDbContext db, IFileStorage fileStorage) : ISupplierService
 {
+    /// <summary>
+    /// Statuses a booking reaches only once payment has been taken. Revenue counts these,
+    /// not just 'completed' — a supplier with paid rentals in progress has earned that money
+    /// and should not see a zero on their dashboard.
+    /// </summary>
+    private const string EarnedStatuses =
+        "('active','delivery_scheduled','in_transit','delivered','pickup_scheduled','returned','completed')";
+
+    // dbType is required for a NULL value: Postgres cannot infer the type of an
+    // untyped null and fails the whole statement with "could not determine data type".
+    private static void AddParam(DbCommand cmd, string name, object value, DbType? dbType = null)
+    {
+        var p = cmd.CreateParameter();
+        p.ParameterName = name;
+        p.Value = value;
+        if (dbType.HasValue) p.DbType = dbType.Value;
+        cmd.Parameters.Add(p);
+    }
+
     // JWT subject is user_id; items/bookings key off supplier_profiles.id
     public async Task<Guid> GetProfileIdAsync(Guid userId, CancellationToken ct = default)
     {
@@ -33,14 +54,15 @@ public sealed class SupplierService(CatalogDbContext db, IFileStorage fileStorag
             using var cmd = conn.CreateCommand();
             cmd.CommandText = $"""
                 SELECT
-                    COUNT(*) FILTER (WHERE status = 'pending_confirmation') AS pending,
+                    COUNT(*) FILTER (WHERE status IN ('draft','pending_payment')) AS pending,
                     COUNT(*) FILTER (WHERE status IN ('confirmed','active','in_transit')) AS active_b,
-                    COALESCE(SUM(total_rental_amount) FILTER (WHERE status = 'completed'), 0) AS total_rev,
-                    COALESCE(SUM(total_rental_amount) FILTER (WHERE status = 'completed'
+                    COALESCE(SUM(total_rental_amount) FILTER (WHERE status IN {EarnedStatuses}), 0) AS total_rev,
+                    COALESCE(SUM(total_rental_amount) FILTER (WHERE status IN {EarnedStatuses}
                         AND created_at >= date_trunc('month', NOW())), 0) AS month_rev
                 FROM booking.bookings
-                WHERE supplier_id = '{profileId}'
+                WHERE supplier_id = @supplierId
                 """;
+            AddParam(cmd, "supplierId", profileId);
             using var r = await cmd.ExecuteReaderAsync(ct);
             if (await r.ReadAsync(ct))
             {
@@ -132,12 +154,20 @@ public sealed class SupplierService(CatalogDbContext db, IFileStorage fileStorag
         int total = 0;
         try
         {
+            // status arrives from the query string. Parameterised, not interpolated:
+            // the NULL-check form lets one statement serve both the filtered and
+            // unfiltered cases without concatenating caller input into SQL.
+            const string statusFilter = "AND (@status IS NULL OR b.status = @status)";
+            object statusParam = status is null ? DBNull.Value : status;
+
             using var countCmd = conn.CreateCommand();
             countCmd.CommandText = $"""
                 SELECT COUNT(*) FROM booking.bookings b
-                WHERE b.supplier_id = '{profileId}'
-                {(status is null ? "" : $"AND b.status = '{status}'")}
+                WHERE b.supplier_id = @supplierId
+                {statusFilter}
                 """;
+            AddParam(countCmd, "supplierId", profileId);
+            AddParam(countCmd, "status", statusParam, DbType.String);
             total = Convert.ToInt32(await countCmd.ExecuteScalarAsync(ct));
 
             using var cmd = conn.CreateCommand();
@@ -149,11 +179,15 @@ public sealed class SupplierService(CatalogDbContext db, IFileStorage fileStorag
                        b.rental_start, b.rental_end, b.total_rental_amount, b.created_at
                 FROM booking.bookings b
                 JOIN identity.users u ON u.id = b.renter_id
-                WHERE b.supplier_id = '{profileId}'
-                {(status is null ? "" : $"AND b.status = '{status}'")}
+                WHERE b.supplier_id = @supplierId
+                {statusFilter}
                 ORDER BY b.created_at DESC
-                LIMIT {pageSize} OFFSET {(page - 1) * pageSize}
+                LIMIT @take OFFSET @skip
                 """;
+            AddParam(cmd, "supplierId", profileId);
+            AddParam(cmd, "status", statusParam, DbType.String);
+            AddParam(cmd, "take", pageSize);
+            AddParam(cmd, "skip", (page - 1) * pageSize);
             using var reader = await cmd.ExecuteReaderAsync(ct);
             while (await reader.ReadAsync(ct))
             {
@@ -190,11 +224,14 @@ public sealed class SupplierService(CatalogDbContext db, IFileStorage fileStorag
         try
         {
             using var cmd = conn.CreateCommand();
-            cmd.CommandText = $"""
+            cmd.CommandText = """
                 UPDATE booking.bookings
-                SET status = '{newStatus}', updated_at = NOW()
-                WHERE id = '{bookingId}' AND supplier_id = '{profileId}'
+                SET status = @newStatus, updated_at = NOW()
+                WHERE id = @bookingId AND supplier_id = @supplierId
                 """;
+            AddParam(cmd, "newStatus", newStatus);
+            AddParam(cmd, "bookingId", bookingId);
+            AddParam(cmd, "supplierId", profileId);
             await cmd.ExecuteNonQueryAsync(ct);
         }
         finally { await conn.CloseAsync(); }

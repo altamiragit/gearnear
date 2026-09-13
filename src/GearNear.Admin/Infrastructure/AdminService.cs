@@ -1,3 +1,5 @@
+using System.Data;
+using System.Data.Common;
 using GearNear.Admin.Contracts;
 using GearNear.Admin.Domain;
 using GearNear.Shared.Common;
@@ -7,6 +9,16 @@ namespace GearNear.Admin.Infrastructure;
 
 public sealed class AdminService(AdminDbContext db) : IAdminService
 {
+    // dbType is required for a NULL value: Postgres cannot infer the type of an
+    // untyped null and fails the whole statement with "could not determine data type".
+    private static void AddParam(DbCommand cmd, string name, object value, DbType? dbType = null)
+    {
+        var p = cmd.CreateParameter();
+        p.ParameterName = name;
+        p.Value = value;
+        if (dbType.HasValue) p.DbType = dbType.Value;
+        cmd.Parameters.Add(p);
+    }
     public async Task<PlatformStatsDto> GetStatsAsync(CancellationToken ct = default)
     {
         var conn = db.Database.GetDbConnection();
@@ -41,16 +53,15 @@ public sealed class AdminService(AdminDbContext db) : IAdminService
         int total = 0;
         try
         {
-            var where = BuildUserWhere(role, search);
-
             using var countCmd = conn.CreateCommand();
             countCmd.CommandText = $"""
                 SELECT COUNT(DISTINCT u.id)
                 FROM identity.users u
                 LEFT JOIN identity.user_role_assignments ra ON ra.user_id = u.id
                 LEFT JOIN identity.roles r ON r.id = ra.role_id
-                {where}
+                {UserWhere}
                 """;
+            AddUserFilters(countCmd, role, search);
             total = Convert.ToInt32(await countCmd.ExecuteScalarAsync(ct));
 
             using var cmd = conn.CreateCommand();
@@ -63,10 +74,13 @@ public sealed class AdminService(AdminDbContext db) : IAdminService
                 FROM identity.users u
                 LEFT JOIN identity.user_role_assignments ra ON ra.user_id = u.id
                 LEFT JOIN identity.roles r ON r.id = ra.role_id
-                {where}
+                {UserWhere}
                 ORDER BY u.created_at DESC
-                LIMIT {pageSize} OFFSET {(page - 1) * pageSize}
+                LIMIT @take OFFSET @skip
                 """;
+            AddUserFilters(cmd, role, search);
+            AddParam(cmd, "take", pageSize);
+            AddParam(cmd, "skip", (page - 1) * pageSize);
             using var reader = await cmd.ExecuteReaderAsync(ct);
             while (await reader.ReadAsync(ct))
             {
@@ -80,12 +94,20 @@ public sealed class AdminService(AdminDbContext db) : IAdminService
         return new PagedResult<AdminUserDto>(results, total, page, pageSize);
     }
 
-    private static string BuildUserWhere(string? role, string? search)
+    /// <summary>
+    /// Both filters come from the query string. One parameterised predicate serves the
+    /// filtered and unfiltered cases, so no caller input is ever concatenated into SQL.
+    /// </summary>
+    private const string UserWhere = """
+        WHERE (@role IS NULL OR r.name = @role)
+          AND (@search IS NULL OR u.email ILIKE '%' || @search || '%'
+                               OR u.full_name ILIKE '%' || @search || '%')
+        """;
+
+    private static void AddUserFilters(DbCommand cmd, string? role, string? search)
     {
-        var clauses = new List<string>();
-        if (role is not null) clauses.Add($"r.name = '{role.Replace("'", "''")}'");
-        if (search is not null) clauses.Add($"(u.email ILIKE '%{search.Replace("'", "''")}%' OR u.full_name ILIKE '%{search.Replace("'", "''")}%')");
-        return clauses.Count > 0 ? "WHERE " + string.Join(" AND ", clauses) : "";
+        AddParam(cmd, "role", role is null ? DBNull.Value : role, DbType.String);
+        AddParam(cmd, "search", search is null ? DBNull.Value : search, DbType.String);
     }
 
     public async Task SetUserActiveAsync(Guid userId, bool isActive, CancellationToken ct = default)
@@ -97,8 +119,9 @@ public sealed class AdminService(AdminDbContext db) : IAdminService
             using var cmd = conn.CreateCommand();
             // Verify/nullify email to enable/disable login via B2C-like flow
             cmd.CommandText = isActive
-                ? $"UPDATE identity.users SET email_verified_at = COALESCE(email_verified_at, NOW()) WHERE id = '{userId}'"
-                : $"UPDATE identity.users SET email_verified_at = NULL WHERE id = '{userId}'";
+                ? "UPDATE identity.users SET email_verified_at = COALESCE(email_verified_at, NOW()) WHERE id = @userId"
+                : "UPDATE identity.users SET email_verified_at = NULL WHERE id = @userId";
+            AddParam(cmd, "userId", userId);
             await cmd.ExecuteNonQueryAsync(ct);
         }
         finally { await conn.CloseAsync(); }
@@ -113,10 +136,14 @@ public sealed class AdminService(AdminDbContext db) : IAdminService
         int total = 0;
         try
         {
-            var statusFilter = status is null ? "" : $"AND d.status = '{status.Replace("'", "''")}'";
+            // Parameterised rather than quote-escaped: doubling quotes happens to work
+            // here but is the wrong defence, and it only takes one caller forgetting it.
+            const string statusFilter = "AND (@status IS NULL OR d.status = @status)";
+            object statusParam = status is null ? DBNull.Value : status;
 
             using var countCmd = conn.CreateCommand();
             countCmd.CommandText = $"SELECT COUNT(*) FROM admin.disputes d WHERE 1=1 {statusFilter}";
+            AddParam(countCmd, "status", statusParam, DbType.String);
             total = Convert.ToInt32(await countCmd.ExecuteScalarAsync(ct));
 
             using var cmd = conn.CreateCommand();
@@ -128,8 +155,11 @@ public sealed class AdminService(AdminDbContext db) : IAdminService
                 JOIN identity.users u ON u.id = d.opened_by
                 WHERE 1=1 {statusFilter}
                 ORDER BY d.created_at DESC
-                LIMIT {pageSize} OFFSET {(page - 1) * pageSize}
+                LIMIT @take OFFSET @skip
                 """;
+            AddParam(cmd, "status", statusParam, DbType.String);
+            AddParam(cmd, "take", pageSize);
+            AddParam(cmd, "skip", (page - 1) * pageSize);
             using var reader = await cmd.ExecuteReaderAsync(ct);
             while (await reader.ReadAsync(ct))
             {
