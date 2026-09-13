@@ -2,13 +2,16 @@
 import { useRouter } from "next/navigation";
 import type { CategoryDto } from "@/lib/api/catalog";
 
+// Keyed by category slug. Entries for categories that are not currently active
+// (baby-family, kitchen) are kept so the branch can be switched back on without a
+// code change; unknown slugs fall back to 📦.
 const CATEGORY_ICONS: Record<string, string> = {
-  "baby-family": "🍼",
-  "work-productivity": "💼",
+  "work-productivity": "🖥️",
   ergonomics: "🪑",
+  "audio-presentation": "🎙️",
   photography: "📷",
   "sports-outdoor": "⛷️",
-  "audio-presentation": "🎙️",
+  "baby-family": "🍼",
   kitchen: "🍳",
 };
 

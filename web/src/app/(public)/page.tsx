@@ -37,8 +37,8 @@ export default async function LandingPage() {
           </h1>
 
           <p className="mt-6 text-lg md:text-xl text-primary-200 max-w-2xl mx-auto leading-relaxed">
-            Rent monitors, strollers, standing desks and more from local suppliers. Delivered to your
-            hotel before you arrive. Picked up on checkout day.
+            Rent monitors, standing desks, chairs and studio kit from local suppliers. Delivered to
+            your hotel or apartment before you arrive. Collected on checkout day.
           </p>
 
           {/* Search / CTA */}
