@@ -172,7 +172,12 @@ public sealed class BookingService : IBookingService
         booking.Status = "confirmed";
         booking.UpdatedAt = DateTime.UtcNow;
 
-        booking.StatusHistory.Add(new BookingStatusHistory
+        // Added via the DbSet, not the navigation collection: the parent is already
+        // tracked as Unchanged, so EF would use its key-set heuristic on an entity
+        // reached through a navigation and — seeing a populated Guid on a
+        // ValueGeneratedOnAdd key — mark it Modified, issuing an UPDATE that matches
+        // no row. The draft path gets away with it only because its parent is Added.
+        _db.BookingStatusHistories.Add(new BookingStatusHistory
         {
             Id = Guid.NewGuid(),
             BookingId = booking.Id,
@@ -220,7 +225,8 @@ public sealed class BookingService : IBookingService
         booking.CancellationReason = reason;
         booking.UpdatedAt = DateTime.UtcNow;
 
-        booking.StatusHistory.Add(new BookingStatusHistory
+        // Via the DbSet for the same reason as ConfirmBookingAsync above.
+        _db.BookingStatusHistories.Add(new BookingStatusHistory
         {
             Id = Guid.NewGuid(),
             BookingId = booking.Id,

@@ -66,7 +66,7 @@ public class CatalogDbContext(DbContextOptions<CatalogDbContext> options) : DbCo
             e.Property(i => i.CreatedAt).HasColumnName("created_at");
             e.Property(i => i.UpdatedAt).HasColumnName("updated_at");
             e.Property(i => i.DeletedAt).HasColumnName("deleted_at");
-            e.Property(i => i.Specs).HasColumnName("specs");
+            e.Property(i => i.Specs).HasColumnName("specs").HasColumnType("jsonb");
 
             e.HasQueryFilter(i => i.DeletedAt == null);
 

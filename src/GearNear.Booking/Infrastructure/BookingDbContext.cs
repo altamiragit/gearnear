@@ -33,7 +33,10 @@ public class BookingDbContext(DbContextOptions<BookingDbContext> options) : DbCo
             e.Property(b => b.TotalAmount).HasColumnName("total_rental_amount").HasPrecision(10, 2);
             e.Property(b => b.DeliveryHotelName).HasColumnName("delivery_hotel_name");
             e.Property(b => b.DeliveryAddress).HasColumnName("delivery_address");
-            e.Property(b => b.CancellationPolicySnapshot).HasColumnName("cancellation_policy_snapshot");
+            // jsonb, not text: without the explicit type Npgsql sends text and
+            // Postgres rejects the insert with 42804.
+            e.Property(b => b.CancellationPolicySnapshot)
+             .HasColumnName("cancellation_policy_snapshot").HasColumnType("jsonb");
             e.Property(b => b.HoldExpiresAt).HasColumnName("hold_expires_at");
             e.Property(b => b.CancelledAt).HasColumnName("cancelled_at");
             e.Property(b => b.CancellationReason).HasColumnName("cancellation_reason");
