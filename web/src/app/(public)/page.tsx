@@ -25,20 +25,20 @@ export default async function LandingPage() {
           {/* Eyebrow */}
           <div className="inline-flex items-center gap-2 bg-white/10 backdrop-blur text-primary-200 text-sm font-medium px-4 py-2 rounded-full border border-white/20 mb-8">
             <Zap className="w-3.5 h-3.5 text-amber-400" />
-            Instant delivery to your hotel
+            Delivered and set up where you work
           </div>
 
           <h1 className="text-5xl md:text-7xl font-display font-bold text-white leading-tight tracking-tight">
-            Everything you need,
+            The office kit you need,
             <br />
             <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary-300 to-amber-400">
-              waiting when you land.
+              only for as long as you need it.
             </span>
           </h1>
 
           <p className="mt-6 text-lg md:text-xl text-primary-200 max-w-2xl mx-auto leading-relaxed">
-            Rent monitors, standing desks, chairs and studio kit from local suppliers. Delivered to
-            your hotel or apartment before you arrive. Collected on checkout day.
+            Rent monitors, standing desks, chairs and meeting-room kit from local suppliers.
+            Delivered to your office, coworking space or home desk, and collected when you are done.
           </p>
 
           {/* Search / CTA */}
@@ -91,19 +91,19 @@ export default async function LandingPage() {
                   step: "01",
                   icon: Package,
                   title: "Browse & reserve",
-                  desc: "Search gear in your destination city. Filter by category, dates, and budget. Instant booking available.",
+                  desc: "Search equipment in your city. Filter by category, dates, and budget. Instant booking available.",
                 },
                 {
                   step: "02",
                   icon: MapPin,
-                  title: "We deliver to your hotel",
-                  desc: "Your gear arrives before check-in. The front desk will hold it. No waiting, no hassle.",
+                  title: "We deliver and set up",
+                  desc: "Your kit arrives in the delivery window you choose, at the office, coworking space or desk you name.",
                 },
                 {
                   step: "03",
                   icon: Clock,
-                  title: "Return on checkout day",
-                  desc: "Our driver picks up on your departure morning. You walk away with nothing extra to carry.",
+                  title: "We collect when you're done",
+                  desc: "Tell us the end date and a driver picks it up. Nothing to store, nothing to dispose of.",
                 },
               ] as const
             ).map(({ step, icon: Icon, title, desc }) => (
@@ -181,9 +181,9 @@ export default async function LandingPage() {
       {/* ── CTA ──────────────────────────────────────────────── */}
       <section className="py-24 bg-white">
         <div className="max-w-2xl mx-auto px-4 text-center">
-          <h2 className="text-4xl font-display font-bold text-neutral-900">Ready to travel lighter?</h2>
+          <h2 className="text-4xl font-display font-bold text-neutral-900">Ready to kit out your desk?</h2>
           <p className="mt-4 text-lg text-neutral-500">
-            Join thousands of travelers who never pack a monitor again.
+            Rent what you need for a week, a project, or a whole team.
           </p>
           <div className="mt-8 flex flex-wrap gap-4 justify-center">
             <Link href="/sign-up?role=renter">
@@ -217,7 +217,7 @@ export default async function LandingPage() {
               </div>
               <span className="font-display font-bold text-white text-lg">GearNear</span>
             </div>
-            <p className="text-sm">© 2025 GearNear. Everything you need, waiting when you land.</p>
+            <p className="text-sm">© 2026 GearNear. The office kit you need, only for as long as you need it.</p>
             <div className="flex gap-6 text-sm">
               <Link href="/privacy" className="hover:text-white transition-colors">
                 Privacy

@@ -9,8 +9,8 @@ const plusJakarta = Plus_Jakarta_Sans({ subsets: ["latin"], variable: "--font-di
 const jetbrainsMono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-mono", display: "swap" });
 
 export const metadata: Metadata = {
-  title: "GearNear — Work Setup, Delivered to Your Hotel",
-  description: "Rent monitors, standing desks, chairs and studio kit from local suppliers. Delivered before you arrive, collected when you leave.",
+  title: "GearNear — Office Equipment, Rented by the Day",
+  description: "Rent monitors, standing desks, chairs and meeting-room kit from local suppliers. Delivered where you work, collected when you are done.",
   manifest: "/manifest.json",
 };
 

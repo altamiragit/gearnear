@@ -29,15 +29,15 @@ const roleOptions = [
   {
     id: "renter" as Role,
     icon: ShoppingBag,
-    title: "I want to rent gear",
-    description: "Browse and reserve equipment for your travels",
-    benefits: ["Delivered to your hotel", "Wide range of gear", "Easy returns"],
+    title: "I want to rent equipment",
+    description: "Browse and reserve office kit for as long as you need it",
+    benefits: ["Delivered and collected", "Monitors, desks, chairs", "No long-term commitment"],
   },
   {
     id: "supplier" as Role,
     icon: Package,
-    title: "I want to list my gear",
-    description: "Earn income by renting your equipment to travelers",
+    title: "I want to rent out my equipment",
+    description: "Earn income from office equipment that would otherwise sit idle",
     benefits: ["Set your own prices", "Flexible availability", "Secure payments"],
   },
 ];
@@ -120,11 +120,11 @@ export default function SignUpPage() {
 
         <div className="relative space-y-6">
           <h1 className="text-4xl font-display font-bold text-white leading-tight">
-            Join thousands of<br />
-            <span className="text-primary-300">smart travelers.</span>
+            Better kit,<br />
+            <span className="text-primary-300">without buying it.</span>
           </h1>
           <p className="text-primary-200 text-lg leading-relaxed max-w-sm">
-            Whether you need gear or want to earn from yours — GearNear connects you with the right people.
+            Whether you need equipment or have some sitting idle — GearNear connects you with the right people.
           </p>
 
           <div className="space-y-3 max-w-sm">

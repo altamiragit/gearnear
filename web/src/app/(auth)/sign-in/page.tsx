@@ -75,16 +75,16 @@ export default function SignInPage() {
         {/* Hero copy */}
         <div className="relative space-y-6">
           <h1 className="text-4xl font-display font-bold text-white leading-tight">
-            Everything you need,<br />
-            <span className="text-primary-300">waiting when you land.</span>
+            The office kit you need,<br />
+            <span className="text-primary-300">only while you need it.</span>
           </h1>
           <p className="text-primary-200 text-lg leading-relaxed max-w-sm">
-            Premium equipment delivered to your hotel. Work, travel, and live without limits.
+            Monitors, desks and chairs from local suppliers. Delivered where you work, collected when you are done.
           </p>
           {/* Testimonial */}
           <div className="bg-white/10 backdrop-blur rounded-2xl p-6 border border-white/20 max-w-sm">
             <p className="text-white/90 text-sm leading-relaxed italic">
-              &ldquo;Two 4K monitors waiting in my hotel room. I closed the deal from my room in NYC. GearNear is a game changer.&rdquo;
+              &ldquo;We onboarded six contractors in a week. Six desks and monitors arrived the day before they started, and went back when the project ended.&rdquo;
             </p>
             <div className="mt-4 flex items-center gap-3">
               <div className="w-8 h-8 bg-primary-400 rounded-full flex items-center justify-center text-white text-xs font-bold">MK</div>

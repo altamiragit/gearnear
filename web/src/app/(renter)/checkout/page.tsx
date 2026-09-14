@@ -131,17 +131,19 @@ export default function CheckoutPage() {
               </div>
             </div>
 
-            {/* Hotel details */}
+            {/* Delivery details. The state and wire fields are still named hotel*
+                because that is what the API and DB call them; only the labels moved
+                to office equipment. Renaming the contract is a separate change. */}
             <div className="bg-white rounded-2xl border border-neutral-200 p-5 mb-6">
               <h3 className="font-display font-semibold text-neutral-900 mb-4 flex items-center gap-2">
                 <MapPin className="w-4 h-4 text-primary-600" /> Delivery address
               </h3>
               <div className="space-y-3">
                 <div>
-                  <label className="text-xs font-medium text-neutral-500 uppercase tracking-wide block mb-1.5">Hotel name</label>
+                  <label className="text-xs font-medium text-neutral-500 uppercase tracking-wide block mb-1.5">Company or building</label>
                   <input
                     type="text"
-                    placeholder="e.g. Marriott Marquis Times Square"
+                    placeholder="e.g. Meridian Works, 3rd floor"
                     value={hotelName}
                     onChange={e => setHotelName(e.target.value)}
                     className="w-full h-11 px-4 border border-neutral-200 rounded-xl text-sm focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20"
@@ -151,7 +153,7 @@ export default function CheckoutPage() {
                   <label className="text-xs font-medium text-neutral-500 uppercase tracking-wide block mb-1.5">Street address</label>
                   <input
                     type="text"
-                    placeholder="e.g. 1535 Broadway, New York, NY 10036"
+                    placeholder="e.g. 18 Finsbury Square, London EC2A 1AH"
                     value={hotelAddress}
                     onChange={e => setHotelAddress(e.target.value)}
                     className="w-full h-11 px-4 border border-neutral-200 rounded-xl text-sm focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20"

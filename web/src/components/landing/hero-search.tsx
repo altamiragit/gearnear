@@ -18,7 +18,7 @@ export function HeroSearch({ cities }: { cities: CityDto[] }) {
           onChange={e => setSelectedCity(e.target.value)}
           className="w-full h-14 pl-10 pr-4 bg-white rounded-xl border-0 text-neutral-800 font-medium shadow-xl text-sm appearance-none cursor-pointer focus:outline-none focus:ring-2 focus:ring-primary-500"
         >
-          <option value="">Select your destination</option>
+          <option value="">Where do you need it?</option>
           {cities.map(c => (
             <option key={c.id} value={c.id}>
               {c.name}, {c.countryCode}
@@ -32,7 +32,7 @@ export function HeroSearch({ cities }: { cities: CityDto[] }) {
         className="h-14 px-8 bg-accent-600 hover:bg-accent-700 text-white font-semibold rounded-xl shadow-xl whitespace-nowrap"
       >
         <Search className="w-4 h-4 mr-2" />
-        Find gear
+        Find equipment
       </Button>
     </div>
   );
