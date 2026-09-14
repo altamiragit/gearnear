@@ -58,7 +58,8 @@ export function SupplierDashboardClient({ user }: { user: UserSession }) {
       {/* Quick links */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-10">
         {[
-          { href: "/supplier/listings/new", label: "Add listing",     emoji: "➕" },
+          // The create form is inline on the listings page; /supplier/listings/new 404d.
+          { href: "/supplier/listings",     label: "Add listing",     emoji: "➕" },
           { href: "/supplier/bookings",     label: "View bookings",   emoji: "📋" },
           { href: "/supplier/slots",        label: "Set availability",emoji: "🗓️" },
           { href: "/supplier/payouts",      label: "View payouts",    emoji: "💰" },

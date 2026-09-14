@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { MapPin, ShoppingBag, Calendar, User, LogOut } from "lucide-react";
+import { MapPin, ShoppingBag, Calendar, LogOut } from "lucide-react";
 import type { UserSession } from "@/types/auth";
 
 export function RenterNav({ user }: { user: UserSession }) {
@@ -38,7 +38,8 @@ export function RenterNav({ user }: { user: UserSession }) {
         {[
           { href: "/browse", icon: ShoppingBag, label: "Browse" },
           { href: "/dashboard", icon: Calendar, label: "Bookings" },
-          { href: "/profile", icon: User, label: "Profile" },
+          // A Profile tab pointed at /profile, which has never existed — on a phone
+          // that was a 404 on one of three tabs. Restore it with the page.
         ].map(({ href, icon: Icon, label }) => (
           <Link key={href} href={href} className="flex-1 flex flex-col items-center py-3 text-neutral-400 hover:text-primary-700 transition-colors">
             <Icon className="w-5 h-5" />
