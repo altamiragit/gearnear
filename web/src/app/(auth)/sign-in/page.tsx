@@ -148,9 +148,9 @@ export default function SignInPage() {
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
                 <Label htmlFor="password" className="text-neutral-700 text-sm font-medium">Password</Label>
-                <Link href="/forgot-password" className="text-xs text-primary-600 hover:text-primary-700 transition-colors">
-                  Forgot password?
-                </Link>
+                {/* No "Forgot password?" link until there is a reset flow to send it to.
+                    It pointed at /forgot-password, which has no page and no API behind
+                    it, so clicking it bounced the user back here looking like a refresh. */}
               </div>
               <div className="relative">
                 <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-400" />

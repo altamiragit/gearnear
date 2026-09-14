@@ -47,14 +47,35 @@ async function internalLinks(page: Page): Promise<string[]> {
  * page.request shares the browser context's cookies, so the session still applies.
  */
 async function assertResolves(page: Page, href: string, from: string) {
-  const response = await page.request.get(href, { maxRedirects: 5 });
+  // 30s, not the 15s default: these are full page renders and several fetch from
+  // the API server-side, which is slow on the first hit to a freshly started server.
+  const response = await page.request.get(href, { maxRedirects: 5, timeout: 30_000 });
 
   // Status only. Not the body: Next bundles its not-found component into every
   // page's HTML, so searching raw markup for 404 text flags working pages. App
   // Router's notFound() answers with a real 404 status, which this catches.
   expect(response.status(), `${href} (linked from ${from}) returned ${response.status()}`)
     .toBeLessThan(400);
+
+  // A 2xx is not enough on its own. The proxy denies unknown paths by default and
+  // sends them to /sign-in, so a link to a page that does not exist answers 200
+  // after the redirect and reads as healthy — which is exactly how a dead
+  // "Forgot password?" link survived a full green suite.
+  //
+  // Landing on /sign-in is only legitimate when the link pointed somewhere that
+  // genuinely requires a session. Anywhere else, it means nothing is there.
+  const landed = new URL(response.url()).pathname;
+  const wasSentToSignIn = landed.startsWith("/sign-in") && !href.startsWith("/sign-in");
+  if (wasSentToSignIn && !PROTECTED_PREFIXES.some(p => href.startsWith(p))) {
+    throw new Error(
+      `${href} (linked from ${from}) redirected to /sign-in. It is not a protected ` +
+      `route, so there is probably no page behind it and the proxy is masking a 404.`,
+    );
+  }
 }
+
+/** Areas where a bounce to /sign-in is the correct answer rather than a dead link. */
+const PROTECTED_PREFIXES = ["/dashboard", "/checkout", "/supplier", "/driver", "/admin"];
 
 test.describe("public links resolve", () => {
   test.use({ storageState: { cookies: [], origins: [] } });
