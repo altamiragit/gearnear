@@ -1,5 +1,12 @@
 import { test, expect, type Page } from "@playwright/test";
-import { ROLES, ROUTES_BY_ROLE, FORBIDDEN_BY_ROLE, PUBLIC_ROUTES, storageStateFor } from "./roles";
+import {
+  ROLES,
+  ROUTES_BY_ROLE,
+  FORBIDDEN_BY_ROLE,
+  PUBLIC_ROUTES,
+  PROTECTED_ROUTES,
+  storageStateFor,
+} from "./roles";
 
 /**
  * Every route, opened as every role, asserting it actually renders.
@@ -35,6 +42,31 @@ test.describe("public routes", () => {
       await expectRenders(page, route);
     });
   }
+
+  for (const route of PROTECTED_ROUTES) {
+    test(`${route} is closed to a signed-out visitor`, async ({ page }) => {
+      await page.goto(route, { waitUntil: "domcontentloaded" });
+      await expect(page).toHaveURL(/\/sign-in/);
+    });
+  }
+
+  /**
+   * The only assertion in the suite that proves src/proxy.ts runs.
+   *
+   * The tests above pass with the proxy deleted, because each route group's layout
+   * performs the same check — verified by deleting it and watching them stay green.
+   * A path with no page behind it is the one case the layouts cannot cover: the
+   * proxy is deny-by-default, so it redirects, and without it Next answers 404.
+   *
+   * Worth keeping for what it protects: deny-by-default means a protected route
+   * added tomorrow is closed before anyone remembers to list it anywhere.
+   */
+  test("the proxy is running and denies unknown paths by default", async ({ page }) => {
+    const response = await page.goto("/not-a-real-route", { waitUntil: "domcontentloaded" });
+    expect(response?.status(), "expected a redirect, not a 404 — has src/proxy.ts stopped running?")
+      .toBeLessThan(400);
+    await expect(page).toHaveURL(/\/sign-in/);
+  });
 
   test("an item page renders from a real catalogue id", async ({ page }) => {
     await page.goto("/browse", { waitUntil: "domcontentloaded" });

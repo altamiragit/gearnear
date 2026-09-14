@@ -48,8 +48,33 @@ export const ROLES = Object.keys(ACCOUNTS) as RoleName[];
 
 export const storageStateFor = (role: RoleName) => `e2e/.auth/${role}.json`;
 
-/** Routes reachable without signing in. */
-export const PUBLIC_ROUTES = ["/", "/browse", "/sign-in", "/sign-up"];
+/**
+ * Routes reachable without signing in.
+ *
+ * The policy pages are listed because the proxy denies by default: a public page
+ * that nobody adds to its allow-list exists, renders locally, and still bounces
+ * every signed-out visitor to /sign-in.
+ */
+export const PUBLIC_ROUTES = [
+  "/", "/browse", "/sign-in", "/sign-up",
+  "/privacy", "/terms", "/contact",
+];
+
+/**
+ * Routes that must bounce a signed-out visitor to /sign-in.
+ *
+ * One per protected area. These exist to catch the proxy not running at all — a
+ * failure that breaks no page and shows no error, it just quietly makes the whole
+ * app public. Role-to-role checks in FORBIDDEN_BY_ROLE would not notice, because
+ * with no proxy every role reaches everything and the redirect assertions are the
+ * only thing that fails.
+ */
+export const PROTECTED_ROUTES = [
+  "/dashboard",
+  "/supplier/dashboard",
+  "/driver/deliveries",
+  "/admin/overview",
+];
 
 /** Routes each role must be able to open. */
 export const ROUTES_BY_ROLE: Record<RoleName, string[]> = {
