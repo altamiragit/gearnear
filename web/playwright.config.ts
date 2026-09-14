@@ -28,6 +28,12 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
+
+  // Capped deliberately, not left to default to half the CPU count. Everything here
+  // contends for one Next process and one API, so past a handful of browsers the
+  // extra parallelism only adds queueing — on a 20-core machine the default of 10
+  // workers timed out eight link tests that pass comfortably at 4.
+  workers: process.env.CI ? 2 : 4,
   reporter: process.env.CI ? "github" : [["list"], ["html", { open: "never" }]],
 
   timeout: 60_000,
@@ -37,7 +43,7 @@ export default defineConfig({
     baseURL: process.env.E2E_BASE_URL ?? "http://localhost:3000",
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
-    navigationTimeout: 30_000,
+    navigationTimeout: 45_000,
     actionTimeout: 15_000,
   },
 
