@@ -23,7 +23,12 @@ public record ItemSummaryDto(
     string? PrimaryPhotoUrl,
     Guid CityId,
     Guid CategoryId,
-    Guid SupplierId);
+    Guid SupplierId,
+    // Only the supplier's own listing view has a use for this, and only that view
+    // sets it. Public search returns active items exclusively, so the default is
+    // the truth there. Without it the supplier UI read undefined, showed every
+    // listing as "Hidden" whatever its real state, and could only ever toggle on.
+    bool IsActive = true);
 
 public record ItemDetailDto(
     Guid Id,

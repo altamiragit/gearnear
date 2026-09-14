@@ -101,7 +101,7 @@ public sealed class SupplierService(CatalogDbContext db, IFileStorage fileStorag
             i.AvgRating, i.ReviewCount,
             i.Photos.FirstOrDefault(p => p.IsPrimary)?.Url
                 ?? i.Photos.OrderBy(p => p.DisplayOrder).FirstOrDefault()?.Url,
-            i.CityId, i.CategoryId, i.SupplierId)).ToList();
+            i.CityId, i.CategoryId, i.SupplierId, i.IsActive)).ToList();
 
         return new PagedResult<ItemSummaryDto>(dtos, total, page, pageSize);
     }
