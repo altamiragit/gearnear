@@ -1,16 +1,24 @@
 # GearNear
 
-Equipment rental for business travellers. Reserve gear — monitors, standing desks, strollers, car
-seats — and have it delivered to your hotel before you land.
+Office equipment rental by the day. A supplier lists a monitor, a standing desk or a chair; a renter
+books it for a date range and pays; a driver delivers it and collects it at the end.
 
 A full working platform: four user roles, a booking state machine, Stripe payments, a delivery
 workflow with live driver location, and an admin console, over a PostgreSQL database with a
 modular-monolith .NET API and a Next.js front end.
 
-> **Status: pre-launch.** Renter, supplier, driver and admin portals are built and the core paths
-> are verified against a running stack. Stripe integration is complete in code but runs against test
-> keys only. Notification sending is stubbed. Not yet deployed publicly — see
-> [`docs/launch-plan.md`](docs/launch-plan.md).
+> **Status: a reference implementation, not a running service.** The four portals are built and the
+> core paths are verified against a running stack, but it has never been deployed and Stripe runs on
+> test keys only.
+>
+> **Read [`docs/notifications-and-messaging.md`](docs/notifications-and-messaging.md) before
+> deploying this anywhere.** Notification sending is disconnected at both ends — nothing in the
+> application queues a message, no templates are seeded, and the sender records sends that never
+> happened. There is no messaging between the two parties to a rental, and no password reset.
+>
+> Two known weaknesses on the money path are documented rather than fixed: the Stripe webhook is not
+> idempotent, and the payment and booking writes do not share a transaction. Both are small, and both
+> belong before real money.
 
 ---
 
